@@ -200,6 +200,21 @@ th{font-size:11px;color:var(--muted);font-weight:800;background:#F6F7F8;letter-s
 .ms b{display:block;font-family:var(--mono);font-size:15px;font-weight:800}
 .ms span{font-size:10px;color:var(--muted)}
 .ms.now{border-color:var(--ok);border-width:2px}
+.ms{cursor:pointer}
+.ms.sel{background:#EEF6F1}
+.wk{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.wkc{border:1px solid var(--line);border-radius:8px;padding:9px 10px;background:var(--surface);min-width:0}
+.wkc.now{border:2px solid var(--ok)}
+.wkc.late{border-color:var(--bad)}
+.wkc h4{margin:0 0 6px;font-size:13px;display:flex;justify-content:space-between;gap:6px}
+.wkc h4 small{font-family:var(--mono);color:var(--muted);font-weight:700}
+.wkc ul{list-style:none;margin:0;padding:0;font-size:12px;max-height:240px;overflow:auto}
+.wkc li{display:flex;justify-content:space-between;gap:6px;padding:3px 0;border-bottom:1px dashed var(--line)}
+.wkc li .ws{font-weight:800;white-space:nowrap}
+.wkc li .ws.d{color:var(--ok)} .wkc li .ws.m{color:var(--bad)} .wkc li .ws.p{color:var(--muted)}
+.wkhd{display:flex;align-items:center;gap:10px;margin-bottom:8px;flex-wrap:wrap}
+.wkhd b{font-size:14px}
+html[data-view=m] .wk{grid-template-columns:1fr 1fr}
 .lgd{display:flex;gap:14px;font-size:12px;color:var(--muted);margin:10px 0 0;flex-wrap:wrap}
 .lgd i{display:inline-block;width:15px;height:15px;border-radius:4px;vertical-align:-3px;margin-right:4px}
 /* 타발수 관리 */
@@ -6144,6 +6159,7 @@ html[data-view=m] .qrfoot input{font-size:16px}
     <b>0/20</b><span>10월</span></div><div class="ms">
     <b>0/21</b><span>11월</span></div><div class="ms">
     <b>0/21</b><span>12월</span></div></div>
+    <div class="card" id="wkplan" style="margin-bottom:12px"></div>
     <div class="card" style="padding:0;overflow:auto;max-height:66vh">
       <table class="mx" id="mx">
         <thead><tr><th class="lft stk k0">고객사</th><th class="lft stk k1">품번</th><th class="lft stk k2">금형번호</th><th class="stk k3">주기</th>
@@ -10860,6 +10876,56 @@ function defaultPlan(){
   });
   return p;
 }
+/* ---- 주차별 분산: 월 계획 금형을 4주로 균등 배분 (1주 1~7일, 2주 8~14일, 3주 15~21일, 4주 22일~말일) ---- */
+const WEEKS=4;
+let wkMo=null;            // 주차 패널에서 보고 있는 월
+function weekRange(y,mo,w){
+  const last=new Date(y,mo,0).getDate();
+  const a=(w-1)*7+1, b=w===WEEKS?last:w*7;
+  const f=d=>`${y}-${String(mo).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+  return {from:f(a),to:f(b),a,b};
+}
+function weekOfDay(d){return Math.min(WEEKS,Math.floor((d-1)/7)+1)}
+function monthWeeks(mo,c){
+  // 고객사·품번 순으로 정렬 후 연속 구간으로 나눔 → 같은 고객사 금형은 같은 주에 모임
+  const list=MOLDS.filter(m=>CYCLE[m.등급]>0&&(PLAN[m.품번]||[]).includes(mo))
+    .sort((a,b)=>(a.고객사||'').localeCompare(b.고객사||'','ko')||a.품번.localeCompare(b.품번,'ko'));
+  const n=list.length, map={};
+  list.forEach((m,i)=>{map[m.품번]=Math.floor(i*WEEKS/n)+1});
+  return {list:c?list.filter(m=>m.고객사===c):list,map};
+}
+function weekOf(pn,mo){return monthWeeks(mo).map[pn]||null}
+function doneDate(pn,y,mo){
+  const k=`${y}-${String(mo).padStart(2,'0')}`;
+  const h=HIST.filter(x=>x.품번===pn&&x.점검일.startsWith(k)).sort((a,b)=>a.점검일.localeCompare(b.점검일))[0];
+  return h?h.점검일:null;
+}
+function renderWeeks(){
+  const box=$('#wkplan'); if(!box)return;
+  const y=planYear(), c=$('#pc').value, td=today();
+  const now=new Date(), curY=now.getFullYear(), curM=now.getMonth()+1;
+  if(wkMo==null) wkMo = y===curY?curM:1;
+  const mo=wkMo, {list,map}=monthWeeks(mo,c);
+  const curW = (y===curY&&mo===curM)? weekOfDay(now.getDate()) : null;
+  const cards=Array.from({length:WEEKS},(_,i)=>{
+    const w=i+1, r=weekRange(y,mo,w), ms=list.filter(m=>map[m.품번]===w);
+    let done=0, late=0;
+    const li=ms.map(m=>{
+      const dd=doneDate(m.품번,y,mo);
+      let st;
+      if(dd){done++; st=`<span class="ws d">✓ ${dd.slice(5)}</span>`}
+      else if(r.to<td){late++; st='<span class="ws m">미점검</span>'}
+      else st='<span class="ws p">예정</span>';
+      return `<li><span><b>${m.품번}</b> <span class="mn" style="display:inline">${m.고객사}</span></span>${st}</li>`;
+    }).join('');
+    return `<div class="wkc${w===curW?' now':''}${late?' late':''}">
+      <h4>${w}주차 <small>${r.a}~${r.b}일 · ${done}/${ms.length}</small></h4>
+      <ul>${li||'<li><span class="mn">배정 없음</span></li>'}</ul></div>`;
+  }).join('');
+  box.innerHTML=`<div class="wkhd"><b>${y}년 ${mo}월 주차별 점검 계획</b>
+    <span class="note">월 계획 ${list.length}건을 주 ${Math.ceil(list.length/WEEKS)}건 안팎으로 나눴습니다 · 위 월 칸을 누르면 해당 월을 봅니다</span></div>
+    <div class="wk">${cards}</div>`;
+}
 function doneIn(pn,y,mo){
   return HIST.some(h=>h.품번===pn && h.점검일.startsWith(`${y}-${String(mo).padStart(2,'0')}`));
 }
@@ -10875,8 +10941,11 @@ function renderPlan(){
     all.forEach(m=>{ if((PLAN[m.품번]||[]).includes(mo)){plan++; if(doneIn(m.품번,y,mo))done++;} });
     return {mo,plan,done};
   });
-  $('#msum').innerHTML=sum.map(s=>`<div class="ms${y===curY&&s.mo===curM?' now':''}">
+  if(wkMo==null) wkMo = y===curY?curM:1;
+  $('#msum').innerHTML=sum.map(s=>`<div class="ms${y===curY&&s.mo===curM?' now':''}${s.mo===wkMo?' sel':''}" data-mo="${s.mo}">
     <b>${s.done}/${s.plan}</b><span>${s.mo}월</span></div>`).join('');
+  $$('#msum .ms').forEach(el=>el.onclick=()=>{wkMo=+el.dataset.mo; renderPlan()});
+  renderWeeks();
 
   $('#mx tbody').innerHTML = list.length? list.map(m=>{
     const mine=PLAN[m.품번]||[];
@@ -10886,7 +10955,7 @@ function renderPlan(){
       if(has){
         if(doneIn(m.품번,y,mo)){cls='done';txt='✓'}
         else if(y<curY||(y===curY&&mo<curM)){cls='miss';txt='✕'}
-        else {cls='plan';txt='●'}
+        else {cls='plan';txt=(weekOf(m.품번,mo)||'')+'주'}
       }
       return `<td><button class="cell ${cls}" data-pn="${m.품번}" data-mo="${mo}"
         aria-label="${m.품번} ${mo}월 ${has?'계획 있음':'계획 없음'}">${txt}</button></td>`;
