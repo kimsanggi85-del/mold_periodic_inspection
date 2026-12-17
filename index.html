@@ -10959,12 +10959,25 @@ function renderPlan(){
       <td style="font-family:var(--mono)">${n?(c*n/12).toFixed(1)+'품번':'—'}</td></tr>`}).join('');
 }
 /* ================= 타발수 관리 ================= */
-const SHOT_YEARS=['2026','2025'];
+/* 연도 목록 : 올해 ~ 2025 (해가 바뀌면 새 연도 자동 추가 · 최신 연도가 앞) */
+const SHOT_YEARS=(()=>{const a=[];for(let v=Math.max(new Date().getFullYear(),2026);v>=2025;v--)a.push(String(v));return a})();
 let SHOT={}, SMETA={}, SROWS=[];
 SHOT_SEED.forEach(r=>{
   SMETA[r.품번]={고객사:r.고객사||'',모델:r.모델||'',기계:r.기계||''};
   SHOT_YEARS.forEach(y=>{(SHOT[y]=SHOT[y]||{})[r.품번]=(r['y'+y]||Array(12).fill(null)).slice()});
 });
+/* 새 연도(2027~) : 품번 칸을 만들고, 1월이 비어 있으면 전년 12월 누적값을 이월
+   (2025·2026 기존 입력값은 건드리지 않음) */
+function shotCarry(){
+  SHOT_YEARS.filter(y=>+y>=2027).forEach(y=>{
+    const prev=SHOT[String(+y-1)]||{}, cur=SHOT[y]=SHOT[y]||{};
+    new Set([...Object.keys(SMETA),...Object.keys(prev)]).forEach(pn=>{
+      const a=cur[pn]=cur[pn]||Array(12).fill(null), p=prev[pn];
+      if(a[0]==null&&p&&p[11]!=null)a[0]=p[11];
+    });
+  });
+}
+shotCarry();
 const gradeOf=pn=>(MOLDS.find(m=>m.품번===pn)||{}).등급||'';
 const custOf=pn=>(MOLDS.find(m=>m.품번===pn)||{}).고객사||(SMETA[pn]?SMETA[pn].고객사:'')||'';
 const CUSTS=[...new Set(MOLDS.map(m=>m.고객사).filter(Boolean))];
@@ -11839,6 +11852,7 @@ function loadPayload(v){
   if(v.shot)SHOT_YEARS.forEach(y=>{if(v.shot[y])SHOT[y]=Object.assign(SHOT[y]||{},v.shot[y])});
   if(v.grd){GRD=Object.assign(GRD,v.grd);applyGrd()}
   if(v.meta){SMETA=Object.assign(SMETA,v.meta);fillShotSelects()}
+  if(v.shot||v.meta)shotCarry();
   if(v.insp)INSP=Object.assign(INSP,v.insp);
   if(v.user)me=v.user;
   if(v.ntfy){NTFY=Object.assign(NTFY,v.ntfy);NTFY.items=Object.assign({over:true,soon:true,wover:true,wsoon:true,nobase:false,miss:false},v.ntfy.items||{});delete NTFY.sent;delete NTFY.period;if(NTFY.hour==null)NTFY.hour=8;ntUI();ntStart()}
@@ -12125,9 +12139,9 @@ $('#imp').onchange=e=>{
       if(Array.isArray(d.molds)&&d.molds.length){MOLDS.length=0;d.molds.forEach(m=>MOLDS.push(m));
         refreshCusts();fillCustSelects();fillGradeSelect()}
       HIST=d.hist||[];if(d.plan)PLAN=d.plan;
-      if(d.shot)SHOT_YEARS.forEach(y=>{if(d.shot[y])SHOT[y]=Object.assign(SHOT[y]||{},d.shot[y])});
+      if(d.shot){SHOT_YEARS.forEach(y=>{if(d.shot[y])SHOT[y]=Object.assign(SHOT[y]||{},d.shot[y])});shotCarry();}
       if(d.grd){GRD=Object.assign(GRD,d.grd);applyGrd()}
-      if(d.meta){SMETA=Object.assign(SMETA,d.meta);fillShotSelects()}
+      if(d.meta){SMETA=Object.assign(SMETA,d.meta);shotCarry();fillShotSelects()}
       if(d.insp)INSP=Object.assign(INSP,d.insp);
       if(d.user)me=d.user;
       if(Array.isArray(d.wash))WASH=d.wash;
