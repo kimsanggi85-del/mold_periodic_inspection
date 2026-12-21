@@ -12178,7 +12178,7 @@ const wkind=g=>g==='F등급'?'A/S금형':'양산금형';
 const wnf=v=>v==null||v===''?'—':Number(v).toLocaleString();
 let WASH=[], WBASE={}, wdone={}, wfilter='all', wview='do';
 
-/* ===================== MES 일별 타발수 자동 보정 (mold_shot_daily = MES 실적 + 카운터 고장 호기는 생산일보) =====================
+/* ===================== MES 일별 타발수 자동 보정 (mold_shot_daily = 현장 마감수량 + 카운터 고장 호기는 생산일보) =====================
    타발수 대장은 월 1회 입력이라 다음 입력 전까지 세척 도래 판단이 늦어진다.
    → 대장 마지막 입력월 말일 이후의 MES 실적 타발수(shot_qty)를 더해 '현재 추정 누적'으로 판정한다.
    → 최근 30일 일평균 타발수로 정기세척 예상 도래일을 산출해 30일 전에 사전계획 대상으로 올린다. */
@@ -12312,7 +12312,7 @@ function wInfo(reset){
   if(reset||!$('#w-shot').value) $('#w-shot').value = st.cur==null?'':st.cur;
   $('#w-shotnote').innerHTML = st.cur==null
     ? '<span style="color:var(--warn)">타발수 대장에 누적값이 없습니다 — 직접 입력하세요.</span>'
-    : `타발수 대장 최신 누적 <b>${wnf(st.cur)}타</b> 자동 입력`+(st.mes?` (MES 실적 +${wnf(st.mes)}타 포함)`:'');
+    : `타발수 대장 최신 누적 <b>${wnf(st.cur)}타</b> 자동 입력`+(st.mes?` (마감수량 +${wnf(st.mes)}타 포함)`:'');
   const c=st.k==='over'?'t-bad':st.k==='soon'?'t-warn':st.k==='nobase'?'t-na':'t-ok';
   const l=wLast(m.품번,false), reg=wLast(m.품번,true);
   const line = st.k==='nobase'
@@ -12347,7 +12347,7 @@ function renderWash(){
     ['금일 세척 실시',WASH.filter(h=>h.세척일===t).length+'건'],
     ['정기세척 임박 (90%↑ · '+WPLAN_DAYS+'일내 예상)',soon+'건'],
     ['정기세척 도래 / 기준점 미설정',over+' / '+nob+'건'],
-    ['MES 타발수 연동',MES.loaded?`${MES.rows}행 · ~${MES.last||'—'}`:(MES.err?'연결 실패':'불러오는 중')]
+    ['마감수량 연동',MES.loaded?`${MES.rows}행 · ~${MES.last||'—'}`:(MES.err?'연결 실패':'불러오는 중')]
   ].map(([a,b])=>`<div class="ms"><b style="font-size:16px">${b}</b><span>${a}</span></div>`).join('');
 
   const q=($('#w-q').value||'').trim().toLowerCase(), fc=$('#w-fc').value;
@@ -12370,7 +12370,7 @@ function renderWash(){
       <div><div class="pn">${m.품번}<span class="badge ${wkind(m.등급)==='양산금형'?'b-y':'b-a'}">${wkind(m.등급)} ${wnf(s.lim)}타</span>
         <span class="badge b-${m.등급[0]}">${m.등급}</span></div>
         <div class="mn">${m.고객사||''} · ${m.금형번호||'금형번호 미등록'} ·
-          누적 ${wnf(s.cur)}${s.mes?`<span title="타발수 대장 이후 MES 실적 타발수"> (MES +${wnf(s.mes)})</span>`:''} / 기준 ${s.base?wnf(s.base.v):'—'} =
+          누적 ${wnf(s.cur)}${s.mes?`<span title="타발수 대장 이후 마감수량"> (마감 +${wnf(s.mes)})</span>`:''} / 기준 ${s.base?wnf(s.base.v):'—'} =
           <b>사용 ${s.used==null?'—':wnf(s.used)}타</b>${s.gone==null?'':' · 경과 '+s.gone+'일'}
           ${s.k==='nobase'||s.k==='over'?'':`<br>예상 도래 <b class="t-${cls}">${s.eta} (D-${s.etaDays})</b> · ${s.etaBy} 기준${s.avg>0?' · 일평균 '+wnf(Math.round(s.avg))+'타':' · 최근 '+MES_AVG_DAYS+'일 생산 없음'}${s.plan?' · <b class="t-warn">사전계획 대상</b>':''}`}</div></div>
       <div class="gauge"><div class="lbl">${s.last?'최근 세척 '+s.last:'세척 이력 없음'}</div>
