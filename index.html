@@ -4442,6 +4442,7 @@ html[data-view=m] .qrfoot input{font-size:16px}
           간이 방식은 평가표 산정 결과와 달라질 수 있어 등급 평가 탭에 <b>등급 불일치</b>로 표시되며,
           고객 심사 대응 시에는 ①을 기준으로 관리하시기 바랍니다.<br>
         · 셀을 직접 수정하거나 MES 붙여넣기로 한 번에 반영할 수 있습니다.<br>
+        · <b>47·48호기</b>는 타발 카운터 고장으로 MES 타발수가 빠져 있어, 고장 기간은 <b>생산일보(양품+불량+시타)</b>로 계산합니다. 셀 아래 <b>보정</b> 값이 실제 누적이며 등급·점검·세척에 이 값을 씁니다.<br>
         · 잘못 입력했을 때는 상단의 <b>타발수 삭제</b>(선택한 연도·고객사·월 기준) 또는
           <b>초기 복원</b>(대장 원본으로 전체 되돌리기)을 쓰세요. 지운 뒤 서버에 자동 저장됩니다.
       </p>
@@ -10994,7 +10995,25 @@ function annualOf(a){
   return lastCum(a)-a[baseIdx(a)];
 }
 const scoreOf=v=>v==null?null:(v>=4000000?5:v>=3000000?4:v>=2000000?3:v>=1000000?2:1);
-function latestShot(pn){for(const y of SHOT_YEARS){const v=lastCum((SHOT[y]||{})[pn]);if(v!=null)return v}return null}
+/* 타발 카운터 고장 호기(47·48호기) 보정 : 월 대장은 MES 값을 붙여넣은 것이라 고장 기간 타발수가 빠져 있다.
+   → 생산일보 타수 − MES 타수를 해당 월 말일까지 더한 값을 쓴다 (입력 칸의 원본 값은 바꾸지 않음) */
+let REPSH={};                                   // {금형번호:[{d,q}]}  q = 일보 − MES
+/* 대장 y년 i월 칸이 담고 있는 마지막 날짜 (1월 칸이 전년 12월 이월값이면 전년 말일) */
+function cellEnd(y,pn,i){
+  const a=(SHOT[y]||{})[pn]||[], p=(SHOT[String(+y-1)]||{})[pn];
+  if(i===0&&p&&p[11]!=null&&p[11]===a[0]) return (+y-1)+'-12-31';
+  return new Date(Date.UTC(+y,i+1,0)).toISOString().slice(0,10);
+}
+function repMiss(pn,upto){
+  const m=MOLDS.find(x=>x.품번===pn), l=m&&m.금형번호?REPSH[m.금형번호]:null;
+  return l?l.reduce((t,r)=>t+(r.d<=upto?r.q:0),0):0;
+}
+/* 보정된 연도별 월 누적 배열 */
+function shotAdj(y,pn){
+  const a=(SHOT[y]||{})[pn]; if(!a)return a;
+  return a.map((v,i)=>v==null?v:v+repMiss(pn,cellEnd(y,pn,i)));
+}
+function latestShot(pn){for(const y of SHOT_YEARS){const v=lastCum(shotAdj(y,pn));if(v!=null)return v}return null}
 const scCls=s=>s>=4?'sc4':s===3?'sc3':'sc12';
 function anCell(a){
   const an=annualOf(a);
@@ -11033,7 +11052,7 @@ function shotSummary(){
   const y=shotYear(), d=SHOT[y]||{};
   let tot=0,hi=0,none=0,cum=0;
   SROWS.forEach(pn=>{
-    const a=d[pn], an=annualOf(a);
+    const a=shotAdj(y,pn), an=annualOf(a);
     if(an==null){none++;return}
     tot+=an; if(scoreOf(an)>=4)hi++;
     const lc=lastCum(a); if(lc!=null)cum+=lc;
@@ -11050,14 +11069,14 @@ function renderShot(){
   const y=shotYear(), d=SHOT[y]||{}, mode=$('#smode').value;
   SROWS=shotList();
   $('#shtbl tbody').innerHTML = SROWS.length? SROWS.map((pn,i)=>{
-    const me=SMETA[pn], a=d[pn]||Array(12).fill(null);
+    const me=SMETA[pn], raw=d[pn]||Array(12).fill(null), a=shotAdj(y,pn)||raw;
     const cells=Array.from({length:12},(_,k)=>{
       if(mode==='inc'){
         let prev=null; for(let j=k-1;j>=0;j--){if(a[j]!=null){prev=a[j];break}}
         const inc=(a[k]==null||prev==null)?null:a[k]-prev;
         return `<td class="num mo">${inc==null?'<span style="color:var(--none)">—</span>':inc.toLocaleString()}</td>`;
       }
-      return `<td class="num mo"><input class="cel" data-i="${i}" data-mo="${k}" inputmode="numeric" value="${nf(a[k])}"></td>`;
+      return `<td class="num mo"><input class="cel" data-i="${i}" data-mo="${k}" inputmode="numeric" value="${nf(raw[k])}">${raw[k]!=null&&a[k]!==raw[k]?`<div class="note" style="font-size:10px;color:var(--ok);white-space:nowrap" title="MES 카운터 고장 기간을 생산일보로 보정한 값입니다. 위 칸은 MES 원본입니다.">보정 ${nf(a[k])}</div>`:''}</td>`;
     }).join('');
     const an=annualOf(a), sc=scoreOf(an), g=gradeOf(pn);
     return `<tr>
@@ -11074,7 +11093,7 @@ function renderShot(){
   shotSummary();
 }
 function refreshRow(i){
-  const pn=SROWS[i], a=(SHOT[shotYear()]||{})[pn];
+  const pn=SROWS[i], a=shotAdj(shotYear(),pn);
   const sc=scoreOf(annualOf(a));
   const ta=$(`[data-an="${i}"]`), ts=$(`[data-sc="${i}"]`);
   if(ta)ta.innerHTML=anCell(a);
@@ -11254,7 +11273,7 @@ function openG(pn){
   $('#g-title').textContent=`${gcur.고객사} · ${gcur.품번} 등급 평가`;
   $('#g-now').className='badge b-'+gcur.등급[0]; $('#g-now').textContent='현재 '+gcur.등급;
   $('#g-date').value=(r&&r.평가일)||today(); $('#g-by').value=(r&&r.평가자)||me||'';
-  const an=annualOf((SHOT[SHOT_YEARS[0]]||{})[pn]);
+  const an=annualOf(shotAdj(SHOT_YEARS[0],pn));
   const sug=scoreOf(an);
   $('#g-shot').innerHTML = an==null
     ? '타발수 대장에 해당 품번의 실적이 없습니다.'
@@ -11366,7 +11385,7 @@ async function bRun(){
     const el=$(`#b-insp .binsp[data-c="${need[0]}"]`); if(el)el.focus(); return}
   if(!confirm(`${y}년 ${$('#b-m1').value}~${$('#b-m2').value}월 계획분 ${t.length}건을 합격으로 등록합니다.`))return;
   t.forEach(({m,mo,d},k)=>{
-    const a=(SHOT[String(y)]||{})[m.품번];
+    const a=shotAdj(String(y),m.품번);
     const sv=a?(a[mo-1]!=null?a[mo-1]:lastCum(a)):latestShot(m.품번);
     HIST.push({id:Date.now()+k,품번:m.품번,고객사:m.고객사,금형번호:m.금형번호,등급:m.등급,
       점검일:d,점검자:INSP[m.고객사]||'',타발수:sv==null?'':sv,연마:'',판정:'합격',불량:'',
@@ -11402,9 +11421,9 @@ function ageScoreOf(m){
 function shotScoreOf(pn){
   let v=null;
   if($('#gb-shot').value==='cum'){
-    for(const y of SHOT_YEARS){const c=lastCum((SHOT[y]||{})[pn]); if(c!=null){v=c;break}}
+    for(const y of SHOT_YEARS){const c=lastCum(shotAdj(y,pn)); if(c!=null){v=c;break}}
   }else{
-    v=annualOf((SHOT[$('#gb-year').value]||{})[pn]);
+    v=annualOf(shotAdj($('#gb-year').value,pn));
   }
   return scoreOf(v)||1;
 }
@@ -11626,10 +11645,10 @@ function ntStart(){
 let AGRD=true, agrdT=null;
 function shotValAuto(pn){
   if(($('#agrd-base')||{}).value==='ann'){
-    for(const y of SHOT_YEARS){const a=annualOf((SHOT[y]||{})[pn]); if(a!=null)return a}
+    for(const y of SHOT_YEARS){const a=annualOf(shotAdj(y,pn)); if(a!=null)return a}
     return null;
   }
-  for(const y of SHOT_YEARS){const c=lastCum((SHOT[y]||{})[pn]); if(c!=null)return c}
+  for(const y of SHOT_YEARS){const c=lastCum(shotAdj(y,pn)); if(c!=null)return c}
   return null;
 }
 function shotScoreAuto(pn){
@@ -11990,7 +12009,7 @@ $('#pmask').onclick=e=>{if(e.target===$('#pmask'))closeP()};
 $('#btn-scsv').onclick=()=>{
   const y=shotYear();
   const rows=[['연도','고객사','품번','모델','사용기계','등급',...Array.from({length:12},(_,i)=>(i+1)+'월'),'연간 타발수','점수']];
-  shotList().forEach(pn=>{const a=(SHOT[y]||{})[pn]||[],an=annualOf(a),sc=scoreOf(an);
+  shotList().forEach(pn=>{const a=shotAdj(y,pn)||[],an=annualOf(a),sc=scoreOf(an);
     rows.push([y,SMETA[pn].고객사,pn,SMETA[pn].모델,SMETA[pn].기계,gradeOf(pn),
       ...Array.from({length:12},(_,i)=>a[i]==null?'':a[i]),an==null?'':an,sc==null?'':sc])});
   csv(rows,`금형_타발수관리_${y}.csv`);
@@ -12159,7 +12178,7 @@ const wkind=g=>g==='F등급'?'A/S금형':'양산금형';
 const wnf=v=>v==null||v===''?'—':Number(v).toLocaleString();
 let WASH=[], WBASE={}, wdone={}, wfilter='all', wview='do';
 
-/* ===================== MES 일별 타발수 자동 보정 (daily_production) =====================
+/* ===================== MES 일별 타발수 자동 보정 (mold_shot_daily = MES 실적 + 카운터 고장 호기는 생산일보) =====================
    타발수 대장은 월 1회 입력이라 다음 입력 전까지 세척 도래 판단이 늦어진다.
    → 대장 마지막 입력월 말일 이후의 MES 실적 타발수(shot_qty)를 더해 '현재 추정 누적'으로 판정한다.
    → 최근 30일 일평균 타발수로 정기세척 예상 도래일을 산출해 30일 전에 사전계획 대상으로 올린다. */
@@ -12169,7 +12188,7 @@ function ymdAdd(s,n){const d=new Date(s+'T00:00:00Z');d.setUTCDate(d.getUTCDate(
 /* 타발수 대장 마지막 입력월의 말일 */
 function ledgerEnd(pn){
   for(const y of SHOT_YEARS){const a=(SHOT[y]||{})[pn]; if(!a)continue;
-    for(let i=11;i>=0;i--) if(a[i]!=null) return new Date(Date.UTC(+y,i+1,0)).toISOString().slice(0,10);}
+    for(let i=11;i>=0;i--) if(a[i]!=null) return cellEnd(y,pn,i);}
   return null;
 }
 function mesRows(pn){
@@ -12194,11 +12213,15 @@ async function mesLoad(){
   try{
     const all=[];
     for(let off=0;off<20000;off+=1000){
-      const {data,error}=await sb.from('daily_production').select('ymd,mold_code,item_code,shot_qty')
-        .gt('ymd',from).order('ymd').range(off,off+999);
+      const {data,error}=await sb.from('mold_shot_daily').select('ymd,mold_code,item_code,shot_qty')
+        .gt('ymd',from).order('ymd').order('machine_code').order('item_code').order('mold_code').order('shot_qty').range(off,off+999);
       if(error)throw error;
       all.push(...(data||[])); if(!data||data.length<1000)break;
     }
+    const rp=await sb.from('mold_shot_daily').select('ymd,mold_code,shot_qty,mes_shot').eq('src','일보').order('ymd').limit(1000);
+    if(rp.error)throw rp.error;
+    const rs={}; (rp.data||[]).forEach(r=>{(rs[r.mold_code]=rs[r.mold_code]||[]).push({d:String(r.ymd).slice(0,10),q:(+r.shot_qty||0)-(+r.mes_shot||0)})});
+    REPSH=rs;
     const mns=new Set(MOLDS.map(m=>m.금형번호).filter(Boolean));
     const bm={}, bp={}; let last=null;
     all.forEach(r=>{
@@ -12210,7 +12233,7 @@ async function mesLoad(){
     });
     MES=Object.assign(MES,{loaded:true,err:'',rows:all.length,last,byMold:bm,byPn:bp});
   }catch(e){ MES.loaded=false; MES.err=e.message||String(e); }
-  renderWash();
+  renderWash(); if(!(document.activeElement&&document.activeElement.classList.contains('cel')))renderShot();
 }
 /* 타발수 대장 최신 누적값 (+ 대장 이후 MES 실적) · 대장 없으면 마지막 세척기록 타발수 기준 */
 function wCumAt(pn,date){
