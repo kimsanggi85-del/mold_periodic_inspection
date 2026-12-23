@@ -200,7 +200,7 @@ th{font-size:11px;color:var(--muted);font-weight:800;background:#F6F7F8;letter-s
 .ms b{display:block;font-family:var(--mono);font-size:15px;font-weight:800}
 .ms span{font-size:10px;color:var(--muted)}
 .ms.now{border-color:var(--ok);border-width:2px}
-.ms{cursor:pointer}
+#msum .ms{cursor:pointer}
 .ms.sel{background:#EEF6F1}
 .wk{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .wkc{border:1px solid var(--line);border-radius:8px;padding:9px 10px;background:var(--surface);min-width:0}
@@ -215,6 +215,26 @@ th{font-size:11px;color:var(--muted);font-weight:800;background:#F6F7F8;letter-s
 .wkhd{display:flex;align-items:center;gap:10px;margin-bottom:8px;flex-wrap:wrap}
 .wkhd b{font-size:14px}
 html[data-view=m] .wk{grid-template-columns:1fr 1fr}
+/* 연간 종합계획 */
+.ypcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:12px}
+.ypcards .ms b{font-size:20px}
+.ypcards .ms.warn b{color:#B4541B}
+.ypscroll{overflow-x:auto}
+table.ypm,table.ypt{border-collapse:collapse;width:100%;font-size:12px}
+.ypm th,.ypm td,.ypt th,.ypt td{border:1px solid var(--line);padding:4px 5px;text-align:center;white-space:nowrap}
+.ypm th,.ypt th{background:#1F3A5F;color:#fff;font-weight:600}
+.ypm td.l,.ypt td.l{text-align:left}
+.ypm tr.tot td{background:#E8EDF3;font-weight:700}
+.ypt td.mo{min-width:34px;font-size:11px;font-weight:700}
+.yi,.ypt td.i{background:#FDF3DC;color:#7A5A12}
+.yw,.ypt td.w{background:#DCEBFA;color:#1E4E8C}
+.yb,.ypt td.b{background:#E9DDF7;color:#5B2C8F}
+.yd{background:#DDF0EA;color:#1F6B4F}
+.ypt td.dn{box-shadow:inset 0 0 0 2px #2F8F6B}
+.ypleg{font-size:11px;color:var(--muted);margin:2px 0 8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.ypleg span{padding:1px 6px;border-radius:4px;font-weight:700}
+.ypt td.sm{font-size:11px;color:var(--muted);text-align:left;white-space:normal;min-width:150px}
+.ypt td.ck{color:#B4541B;font-weight:700}
 .lgd{display:flex;gap:14px;font-size:12px;color:var(--muted);margin:10px 0 0;flex-wrap:wrap}
 .lgd i{display:inline-block;width:15px;height:15px;border-radius:4px;vertical-align:-3px;margin-right:4px}
 /* 타발수 관리 */
@@ -513,6 +533,7 @@ html[data-view=m] .qrfoot input{font-size:16px}
   <button class="tab" role="tab" aria-selected="false" data-t="wash">세척점검</button>
   <button class="tab" role="tab" aria-selected="false" data-t="grade">등급 평가</button>
   <button class="tab" role="tab" aria-selected="false" data-t="plan">연간 계획일정</button>
+  <button class="tab" role="tab" aria-selected="false" data-t="yplan">연간 종합계획</button>
   <button class="tab" role="tab" aria-selected="false" data-t="set">설정</button>
 </div></nav>
 
@@ -4436,6 +4457,7 @@ html[data-view=m] .qrfoot input{font-size:16px}
           간이 방식은 평가표 산정 결과와 달라질 수 있어 등급 평가 탭에 <b>등급 불일치</b>로 표시되며,
           고객 심사 대응 시에는 ①을 기준으로 관리하시기 바랍니다.<br>
         · 셀을 직접 수정하거나 MES 붙여넣기로 한 번에 반영할 수 있습니다.<br>
+        · <b>47·48호기</b>는 타발 카운터 고장으로 MES 타발수가 빠져 있어, 고장 기간은 <b>생산일보(양품+불량+시타)</b>로 계산합니다. 셀 아래 <b>보정</b> 값이 실제 누적이며 등급·점검·세척에 이 값을 씁니다.<br>
         · 잘못 입력했을 때는 상단의 <b>타발수 삭제</b>(선택한 연도·고객사·월 기준) 또는
           <b>초기 복원</b>(대장 원본으로 전체 되돌리기)을 쓰세요. 지운 뒤 서버에 자동 저장됩니다.
       </p>
@@ -10216,6 +10238,30 @@ html[data-view=m] .qrfoot input{font-size:16px}
     </div>
   </section>
 
+  <!-- 연간 종합계획 (정기점검 + 정기세척) -->
+  <section id="p-yplan" hidden="">
+    <div class="bar">
+      <select id="ypy" aria-label="계획 연도"></select>
+      <select id="ypc" aria-label="고객사"><option value="">고객사 전체</option></select>
+      <select id="ypk" aria-label="구분">
+        <option value="">점검 · 세척 전체</option><option value="insp">정기점검 계획 금형</option>
+        <option value="wash">정기세척 예정 금형</option><option value="both">같은 달 점검+세척</option>
+        <option value="chk">확인 필요</option></select>
+      <input type="search" id="ypq" placeholder="품번 · 금형번호 검색">
+      <label class="note" style="display:flex;align-items:center;gap:4px;cursor:pointer" title="365일·타발수 기준은 최대 간격이므로 앞당겨 실시해도 기준을 만족합니다"><input type="checkbox" id="ypa" checked> 정기점검 월에 세척 맞춤 (평준화)</label>
+      <div class="spacer"></div>
+      <button class="btn ghost" id="yp-print">📄 종합계획표 인쇄</button>
+      <button class="btn" id="yp-xlsx">⬇ 종합계획표 Excel</button>
+    </div>
+    <div class="ypcards" id="ypcards"></div>
+    <div class="card" style="margin-bottom:12px"><h3 id="yp-mt">월별 계획</h3>
+      <div class="ypscroll"><table class="ypm" id="ypm"></table></div>
+      <p class="note" id="yp-note"></p></div>
+    <div class="card"><h3>금형별 연간 계획 <span class="note" id="yp-cnt"></span></h3>
+      <div class="ypleg"><span class="yi">점</span> 정기점검 계획 <span class="yw">세</span> 정기세척 예정 <span class="yb">점+세</span> 같은 달 (동시 실시 권장) <span class="yd">✓</span> 실시 완료</div>
+      <div class="ypscroll"><table class="ypt" id="ypt"></table></div></div>
+  </section>
+
   <!-- 설정 -->
   <section id="p-set" hidden="">
     <div class="card">
@@ -10983,12 +11029,25 @@ function renderPlan(){
       <td style="font-family:var(--mono)">${n?(c*n/12).toFixed(1)+'품번':'—'}</td></tr>`}).join('');
 }
 /* ================= 타발수 관리 ================= */
-const SHOT_YEARS=['2026','2025'];
+/* 연도 목록 : 올해 ~ 2025 (해가 바뀌면 새 연도 자동 추가 · 최신 연도가 앞) */
+const SHOT_YEARS=(()=>{const a=[];for(let v=Math.max(new Date().getFullYear(),2026);v>=2025;v--)a.push(String(v));return a})();
 let SHOT={}, SMETA={}, SROWS=[];
 SHOT_SEED.forEach(r=>{
   SMETA[r.품번]={고객사:r.고객사||'',모델:r.모델||'',기계:r.기계||''};
   SHOT_YEARS.forEach(y=>{(SHOT[y]=SHOT[y]||{})[r.품번]=(r['y'+y]||Array(12).fill(null)).slice()});
 });
+/* 새 연도(2027~) : 품번 칸을 만들고, 1월이 비어 있으면 전년 12월 누적값을 이월
+   (2025·2026 기존 입력값은 건드리지 않음) */
+function shotCarry(){
+  SHOT_YEARS.filter(y=>+y>=2027).forEach(y=>{
+    const prev=SHOT[String(+y-1)]||{}, cur=SHOT[y]=SHOT[y]||{};
+    new Set([...Object.keys(SMETA),...Object.keys(prev)]).forEach(pn=>{
+      const a=cur[pn]=cur[pn]||Array(12).fill(null), p=prev[pn];
+      if(a[0]==null&&p&&p[11]!=null)a[0]=p[11];
+    });
+  });
+}
+shotCarry();
 const gradeOf=pn=>(MOLDS.find(m=>m.품번===pn)||{}).등급||'';
 const custOf=pn=>(MOLDS.find(m=>m.품번===pn)||{}).고객사||(SMETA[pn]?SMETA[pn].고객사:'')||'';
 const CUSTS=[...new Set(MOLDS.map(m=>m.고객사).filter(Boolean))];
@@ -11005,7 +11064,25 @@ function annualOf(a){
   return lastCum(a)-a[baseIdx(a)];
 }
 const scoreOf=v=>v==null?null:(v>=4000000?5:v>=3000000?4:v>=2000000?3:v>=1000000?2:1);
-function latestShot(pn){for(const y of SHOT_YEARS){const v=lastCum((SHOT[y]||{})[pn]);if(v!=null)return v}return null}
+/* 타발 카운터 고장 호기(47·48호기) 보정 : 월 대장은 MES 값을 붙여넣은 것이라 고장 기간 타발수가 빠져 있다.
+   → 생산일보 타수 − MES 타수를 해당 월 말일까지 더한 값을 쓴다 (입력 칸의 원본 값은 바꾸지 않음) */
+let REPSH={};                                   // {금형번호:[{d,q}]}  q = 일보 − MES
+/* 대장 y년 i월 칸이 담고 있는 마지막 날짜 (1월 칸이 전년 12월 이월값이면 전년 말일) */
+function cellEnd(y,pn,i){
+  const a=(SHOT[y]||{})[pn]||[], p=(SHOT[String(+y-1)]||{})[pn];
+  if(i===0&&p&&p[11]!=null&&p[11]===a[0]) return (+y-1)+'-12-31';
+  return new Date(Date.UTC(+y,i+1,0)).toISOString().slice(0,10);
+}
+function repMiss(pn,upto){
+  const m=MOLDS.find(x=>x.품번===pn), l=m&&m.금형번호?REPSH[m.금형번호]:null;
+  return l?l.reduce((t,r)=>t+(r.d<=upto?r.q:0),0):0;
+}
+/* 보정된 연도별 월 누적 배열 */
+function shotAdj(y,pn){
+  const a=(SHOT[y]||{})[pn]; if(!a)return a;
+  return a.map((v,i)=>v==null?v:v+repMiss(pn,cellEnd(y,pn,i)));
+}
+function latestShot(pn){for(const y of SHOT_YEARS){const v=lastCum(shotAdj(y,pn));if(v!=null)return v}return null}
 const scCls=s=>s>=4?'sc4':s===3?'sc3':'sc12';
 function anCell(a){
   const an=annualOf(a);
@@ -11044,7 +11121,7 @@ function shotSummary(){
   const y=shotYear(), d=SHOT[y]||{};
   let tot=0,hi=0,none=0,cum=0;
   SROWS.forEach(pn=>{
-    const a=d[pn], an=annualOf(a);
+    const a=shotAdj(y,pn), an=annualOf(a);
     if(an==null){none++;return}
     tot+=an; if(scoreOf(an)>=4)hi++;
     const lc=lastCum(a); if(lc!=null)cum+=lc;
@@ -11061,14 +11138,14 @@ function renderShot(){
   const y=shotYear(), d=SHOT[y]||{}, mode=$('#smode').value;
   SROWS=shotList();
   $('#shtbl tbody').innerHTML = SROWS.length? SROWS.map((pn,i)=>{
-    const me=SMETA[pn], a=d[pn]||Array(12).fill(null);
+    const me=SMETA[pn], raw=d[pn]||Array(12).fill(null), a=shotAdj(y,pn)||raw;
     const cells=Array.from({length:12},(_,k)=>{
       if(mode==='inc'){
         let prev=null; for(let j=k-1;j>=0;j--){if(a[j]!=null){prev=a[j];break}}
         const inc=(a[k]==null||prev==null)?null:a[k]-prev;
         return `<td class="num mo">${inc==null?'<span style="color:var(--none)">—</span>':inc.toLocaleString()}</td>`;
       }
-      return `<td class="num mo"><input class="cel" data-i="${i}" data-mo="${k}" inputmode="numeric" value="${nf(a[k])}"></td>`;
+      return `<td class="num mo"><input class="cel" data-i="${i}" data-mo="${k}" inputmode="numeric" value="${nf(raw[k])}">${raw[k]!=null&&a[k]!==raw[k]?`<div class="note" style="font-size:10px;color:var(--ok);white-space:nowrap" title="MES 카운터 고장 기간을 생산일보로 보정한 값입니다. 위 칸은 MES 원본입니다.">보정 ${nf(a[k])}</div>`:''}</td>`;
     }).join('');
     const an=annualOf(a), sc=scoreOf(an), g=gradeOf(pn);
     return `<tr>
@@ -11085,7 +11162,7 @@ function renderShot(){
   shotSummary();
 }
 function refreshRow(i){
-  const pn=SROWS[i], a=(SHOT[shotYear()]||{})[pn];
+  const pn=SROWS[i], a=shotAdj(shotYear(),pn);
   const sc=scoreOf(annualOf(a));
   const ta=$(`[data-an="${i}"]`), ts=$(`[data-sc="${i}"]`);
   if(ta)ta.innerHTML=anCell(a);
@@ -11265,7 +11342,7 @@ function openG(pn){
   $('#g-title').textContent=`${gcur.고객사} · ${gcur.품번} 등급 평가`;
   $('#g-now').className='badge b-'+gcur.등급[0]; $('#g-now').textContent='현재 '+gcur.등급;
   $('#g-date').value=(r&&r.평가일)||today(); $('#g-by').value=(r&&r.평가자)||me||'';
-  const an=annualOf((SHOT[SHOT_YEARS[0]]||{})[pn]);
+  const an=annualOf(shotAdj(SHOT_YEARS[0],pn));
   const sug=scoreOf(an);
   $('#g-shot').innerHTML = an==null
     ? '타발수 대장에 해당 품번의 실적이 없습니다.'
@@ -11377,7 +11454,7 @@ async function bRun(){
     const el=$(`#b-insp .binsp[data-c="${need[0]}"]`); if(el)el.focus(); return}
   if(!confirm(`${y}년 ${$('#b-m1').value}~${$('#b-m2').value}월 계획분 ${t.length}건을 합격으로 등록합니다.`))return;
   t.forEach(({m,mo,d},k)=>{
-    const a=(SHOT[String(y)]||{})[m.품번];
+    const a=shotAdj(String(y),m.품번);
     const sv=a?(a[mo-1]!=null?a[mo-1]:lastCum(a)):latestShot(m.품번);
     HIST.push({id:Date.now()+k,품번:m.품번,고객사:m.고객사,금형번호:m.금형번호,등급:m.등급,
       점검일:d,점검자:INSP[m.고객사]||'',타발수:sv==null?'':sv,연마:'',판정:'합격',불량:'',
@@ -11413,9 +11490,9 @@ function ageScoreOf(m){
 function shotScoreOf(pn){
   let v=null;
   if($('#gb-shot').value==='cum'){
-    for(const y of SHOT_YEARS){const c=lastCum((SHOT[y]||{})[pn]); if(c!=null){v=c;break}}
+    for(const y of SHOT_YEARS){const c=lastCum(shotAdj(y,pn)); if(c!=null){v=c;break}}
   }else{
-    v=annualOf((SHOT[$('#gb-year').value]||{})[pn]);
+    v=annualOf(shotAdj($('#gb-year').value,pn));
   }
   return scoreOf(v)||1;
 }
@@ -11637,10 +11714,10 @@ function ntStart(){
 let AGRD=true, agrdT=null;
 function shotValAuto(pn){
   if(($('#agrd-base')||{}).value==='ann'){
-    for(const y of SHOT_YEARS){const a=annualOf((SHOT[y]||{})[pn]); if(a!=null)return a}
+    for(const y of SHOT_YEARS){const a=annualOf(shotAdj(y,pn)); if(a!=null)return a}
     return null;
   }
-  for(const y of SHOT_YEARS){const c=lastCum((SHOT[y]||{})[pn]); if(c!=null)return c}
+  for(const y of SHOT_YEARS){const c=lastCum(shotAdj(y,pn)); if(c!=null)return c}
   return null;
 }
 function shotScoreAuto(pn){
@@ -11863,6 +11940,7 @@ function loadPayload(v){
   if(v.shot)SHOT_YEARS.forEach(y=>{if(v.shot[y])SHOT[y]=Object.assign(SHOT[y]||{},v.shot[y])});
   if(v.grd){GRD=Object.assign(GRD,v.grd);applyGrd()}
   if(v.meta){SMETA=Object.assign(SMETA,v.meta);fillShotSelects()}
+  if(v.shot||v.meta)shotCarry();
   if(v.insp)INSP=Object.assign(INSP,v.insp);
   if(v.user)me=v.user;
   if(v.ntfy){NTFY=Object.assign(NTFY,v.ntfy);NTFY.items=Object.assign({over:true,soon:true,wover:true,wsoon:true,nobase:false,miss:false},v.ntfy.items||{});delete NTFY.sent;delete NTFY.period;if(NTFY.hour==null)NTFY.hour=8;ntUI();ntStart()}
@@ -11927,7 +12005,7 @@ function csv(rows,name){
 
 $$('.tab').forEach(t=>t.onclick=()=>{
   $$('.tab').forEach(o=>o.setAttribute('aria-selected',String(o===t)));
-  ['target','hist','shot','wash','grade','plan','set'].forEach(k=>$('#p-'+k).hidden=(k!==t.dataset.t));
+  ['target','hist','shot','wash','grade','plan','yplan','set'].forEach(k=>$('#p-'+k).hidden=(k!==t.dataset.t));
 });
 $$('.chip[data-f]').forEach(c=>c.onclick=()=>{
   $$('.chip[data-f]').forEach(o=>o.setAttribute('aria-pressed',String(o===c)));
@@ -12000,7 +12078,7 @@ $('#pmask').onclick=e=>{if(e.target===$('#pmask'))closeP()};
 $('#btn-scsv').onclick=()=>{
   const y=shotYear();
   const rows=[['연도','고객사','품번','모델','사용기계','등급',...Array.from({length:12},(_,i)=>(i+1)+'월'),'연간 타발수','점수']];
-  shotList().forEach(pn=>{const a=(SHOT[y]||{})[pn]||[],an=annualOf(a),sc=scoreOf(an);
+  shotList().forEach(pn=>{const a=shotAdj(y,pn)||[],an=annualOf(a),sc=scoreOf(an);
     rows.push([y,SMETA[pn].고객사,pn,SMETA[pn].모델,SMETA[pn].기계,gradeOf(pn),
       ...Array.from({length:12},(_,i)=>a[i]==null?'':a[i]),an==null?'':an,sc==null?'':sc])});
   csv(rows,`금형_타발수관리_${y}.csv`);
@@ -12149,9 +12227,9 @@ $('#imp').onchange=e=>{
       if(Array.isArray(d.molds)&&d.molds.length){MOLDS.length=0;d.molds.forEach(m=>MOLDS.push(m));
         refreshCusts();fillCustSelects();fillGradeSelect()}
       HIST=d.hist||[];if(d.plan)PLAN=d.plan;
-      if(d.shot)SHOT_YEARS.forEach(y=>{if(d.shot[y])SHOT[y]=Object.assign(SHOT[y]||{},d.shot[y])});
+      if(d.shot){SHOT_YEARS.forEach(y=>{if(d.shot[y])SHOT[y]=Object.assign(SHOT[y]||{},d.shot[y])});shotCarry();}
       if(d.grd){GRD=Object.assign(GRD,d.grd);applyGrd()}
-      if(d.meta){SMETA=Object.assign(SMETA,d.meta);fillShotSelects()}
+      if(d.meta){SMETA=Object.assign(SMETA,d.meta);shotCarry();fillShotSelects()}
       if(d.insp)INSP=Object.assign(INSP,d.insp);
       if(d.user)me=d.user;
       if(Array.isArray(d.wash))WASH=d.wash;
@@ -12169,7 +12247,7 @@ const wkind=g=>g==='F등급'?'A/S금형':'양산금형';
 const wnf=v=>v==null||v===''?'—':Number(v).toLocaleString();
 let WASH=[], WBASE={}, wdone={}, wfilter='all', wview='do';
 
-/* ===================== MES 일별 타발수 자동 보정 (daily_production) =====================
+/* ===================== MES 일별 타발수 자동 보정 (mold_shot_daily = 현장 마감수량 + 카운터 고장 호기는 생산일보) =====================
    타발수 대장은 월 1회 입력이라 다음 입력 전까지 세척 도래 판단이 늦어진다.
    → 대장 마지막 입력월 말일 이후의 MES 실적 타발수(shot_qty)를 더해 '현재 추정 누적'으로 판정한다.
    → 최근 30일 일평균 타발수로 정기세척 예상 도래일을 산출해 30일 전에 사전계획 대상으로 올린다. */
@@ -12179,7 +12257,7 @@ function ymdAdd(s,n){const d=new Date(s+'T00:00:00Z');d.setUTCDate(d.getUTCDate(
 /* 타발수 대장 마지막 입력월의 말일 */
 function ledgerEnd(pn){
   for(const y of SHOT_YEARS){const a=(SHOT[y]||{})[pn]; if(!a)continue;
-    for(let i=11;i>=0;i--) if(a[i]!=null) return new Date(Date.UTC(+y,i+1,0)).toISOString().slice(0,10);}
+    for(let i=11;i>=0;i--) if(a[i]!=null) return cellEnd(y,pn,i);}
   return null;
 }
 function mesRows(pn){
@@ -12204,11 +12282,15 @@ async function mesLoad(){
   try{
     const all=[];
     for(let off=0;off<20000;off+=1000){
-      const {data,error}=await sb.from('daily_production').select('ymd,mold_code,item_code,shot_qty')
-        .gt('ymd',from).order('ymd').range(off,off+999);
+      const {data,error}=await sb.from('mold_shot_daily').select('ymd,mold_code,item_code,shot_qty')
+        .gt('ymd',from).order('ymd').order('machine_code').order('item_code').order('mold_code').order('shot_qty').range(off,off+999);
       if(error)throw error;
       all.push(...(data||[])); if(!data||data.length<1000)break;
     }
+    const rp=await sb.from('mold_shot_daily').select('ymd,mold_code,shot_qty,mes_shot').eq('src','일보').order('ymd').limit(1000);
+    if(rp.error)throw rp.error;
+    const rs={}; (rp.data||[]).forEach(r=>{(rs[r.mold_code]=rs[r.mold_code]||[]).push({d:String(r.ymd).slice(0,10),q:(+r.shot_qty||0)-(+r.mes_shot||0)})});
+    REPSH=rs;
     const mns=new Set(MOLDS.map(m=>m.금형번호).filter(Boolean));
     const bm={}, bp={}; let last=null;
     all.forEach(r=>{
@@ -12220,7 +12302,7 @@ async function mesLoad(){
     });
     MES=Object.assign(MES,{loaded:true,err:'',rows:all.length,last,byMold:bm,byPn:bp});
   }catch(e){ MES.loaded=false; MES.err=e.message||String(e); }
-  renderWash();
+  renderWash(); if(!(document.activeElement&&document.activeElement.classList.contains('cel')))renderShot();
 }
 /* 타발수 대장 최신 누적값 (+ 대장 이후 MES 실적) · 대장 없으면 마지막 세척기록 타발수 기준 */
 function wCumAt(pn,date){
@@ -12299,7 +12381,7 @@ function wInfo(reset){
   if(reset||!$('#w-shot').value) $('#w-shot').value = st.cur==null?'':st.cur;
   $('#w-shotnote').innerHTML = st.cur==null
     ? '<span style="color:var(--warn)">타발수 대장에 누적값이 없습니다 — 직접 입력하세요.</span>'
-    : `타발수 대장 최신 누적 <b>${wnf(st.cur)}타</b> 자동 입력`+(st.mes?` (MES 실적 +${wnf(st.mes)}타 포함)`:'');
+    : `타발수 대장 최신 누적 <b>${wnf(st.cur)}타</b> 자동 입력`+(st.mes?` (마감수량 +${wnf(st.mes)}타 포함)`:'');
   const c=st.k==='over'?'t-bad':st.k==='soon'?'t-warn':st.k==='nobase'?'t-na':'t-ok';
   const l=wLast(m.품번,false), reg=wLast(m.품번,true);
   const line = st.k==='nobase'
@@ -12334,7 +12416,7 @@ function renderWash(){
     ['금일 세척 실시',WASH.filter(h=>h.세척일===t).length+'건'],
     ['정기세척 임박 (90%↑ · '+WPLAN_DAYS+'일내 예상)',soon+'건'],
     ['정기세척 도래 / 기준점 미설정',over+' / '+nob+'건'],
-    ['MES 타발수 연동',MES.loaded?`${MES.rows}행 · ~${MES.last||'—'}`:(MES.err?'연결 실패':'불러오는 중')]
+    ['마감수량 연동',MES.loaded?`${MES.rows}행 · ~${MES.last||'—'}`:(MES.err?'연결 실패':'불러오는 중')]
   ].map(([a,b])=>`<div class="ms"><b style="font-size:16px">${b}</b><span>${a}</span></div>`).join('');
 
   const q=($('#w-q').value||'').trim().toLowerCase(), fc=$('#w-fc').value;
@@ -12357,7 +12439,7 @@ function renderWash(){
       <div><div class="pn">${m.품번}<span class="badge ${wkind(m.등급)==='양산금형'?'b-y':'b-a'}">${wkind(m.등급)} ${wnf(s.lim)}타</span>
         <span class="badge b-${m.등급[0]}">${m.등급}</span></div>
         <div class="mn">${m.고객사||''} · ${m.금형번호||'금형번호 미등록'} ·
-          누적 ${wnf(s.cur)}${s.mes?`<span title="타발수 대장 이후 MES 실적 타발수"> (MES +${wnf(s.mes)})</span>`:''} / 기준 ${s.base?wnf(s.base.v):'—'} =
+          누적 ${wnf(s.cur)}${s.mes?`<span title="타발수 대장 이후 마감수량"> (마감 +${wnf(s.mes)})</span>`:''} / 기준 ${s.base?wnf(s.base.v):'—'} =
           <b>사용 ${s.used==null?'—':wnf(s.used)}타</b>${s.gone==null?'':' · 경과 '+s.gone+'일'}
           ${s.k==='nobase'||s.k==='over'?'':`<br>예상 도래 <b class="t-${cls}">${s.eta} (D-${s.etaDays})</b> · ${s.etaBy} 기준${s.avg>0?' · 일평균 '+wnf(Math.round(s.avg))+'타':' · 최근 '+MES_AVG_DAYS+'일 생산 없음'}${s.plan?' · <b class="t-warn">사전계획 대상</b>':''}`}</div></div>
       <div class="gauge"><div class="lbl">${s.last?'최근 세척 '+s.last:'세척 이력 없음'}</div>
@@ -13366,6 +13448,236 @@ ${Array.from({length:12},(_,i)=>`<th>${i+1}월</th>`).join('')}<th>계획</th><t
 $('#btn-planx').onclick = exportPlanXlsx;
 $('#btn-planp').onclick = printPlan;
 
+</script>
+<!-- 연간 종합계획 (정기점검 + 정기세척) -->
+<script>
+/* ================================================================
+   🗓️ 연간 종합계획 — 정기점검 계획월(PLAN) + 정기세척 예정일(예측)
+   · 정기점검 : 등급별 배정 월(연도 공통) · 실시 여부는 해당 연도 점검이력
+   · 정기세척 : 마지막 정기세척 기준점부터 [양산 100만타 / A/S 50만타] 또는 [365일] 중 빠른 쪽으로
+                예정일을 반복 산출 (예정일에 세척했다고 보고 다음 주기를 다시 계산)
+                일평균 타발수 = MES 최근 90일 → 없으면 타발수 대장 월 누적 기준
+================================================================ */
+const YP_AVG_DAYS=90;
+let _ypMesFrom={rows:-1,from:null};
+function ypMesFrom(){
+  if(!MES.loaded)return null;
+  if(_ypMesFrom.rows===MES.rows)return _ypMesFrom.from;
+  let f=null;
+  [MES.byMold,MES.byPn].forEach(o=>Object.values(o||{}).forEach(a=>a.forEach(r=>{if(!f||r.d<f)f=r.d})));
+  _ypMesFrom={rows:MES.rows,from:f};return f;
+}
+function ypDiff(a,b){return Math.round((Date.parse(b+'T00:00:00Z')-Date.parse(a+'T00:00:00Z'))/864e5)}
+function ypAvg(pn){
+  const td=today(), f=ypMesFrom();
+  if(f){
+    const from=f>ymdAdd(td,-YP_AVG_DAYS)?f:ymdAdd(td,-YP_AVG_DAYS), span=ypDiff(from,td);
+    if(span>=14){const v=mesSum(pn,from,td)/span; if(v>0)return {v,src:`MES ${span}일`};}
+  }
+  for(const y of SHOT_YEARS){
+    const a=(SHOT[y]||{})[pn]; if(!a)continue;
+    const i0=baseIdx(a); let iL=-1; for(let i=11;i>=0;i--)if(a[i]!=null){iL=i;break}
+    if(i0<0||iL<=i0)continue;
+    const v=Math.max(a[iL]-a[i0],0)/((iL-i0)*30.4);
+    return {v,src:v>0?`대장 ${y}`:'생산 없음'};
+  }
+  return {v:0,src:'생산 없음'};
+}
+/* 정기세척 예정 산출 (연도 Y) */
+/* 평준화 : 도래일 이전 180일 안에 정기점검 계획월이 있으면 그 달(가장 늦은 달)에 앞당겨 동시 실시 */
+function ypAlign(due,from,insp){
+  if(!insp||!insp.length)return null;
+  for(let k=0;k<7;k++){
+    const d=new Date(due+'T00:00:00Z'); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth()-k);
+    const mo=d.getUTCMonth()+1; if(!insp.includes(mo))continue;
+    const dt=k===0?due:d.toISOString().slice(0,8)+'15';
+    if(dt<=from||ypDiff(dt,due)>180)return null;
+    return dt;
+  }
+  return null;
+}
+function ypWash(m,Y,insp){
+  const pn=m.품번, kd=wkind(m.등급), lim=WLIMIT[kd], base=wBase(pn), A=ypAvg(pn);
+  const y0=Y+'-01-01', y1=Y+'-12-31';
+  const done=WASH.filter(h=>h.품번===pn&&String(h.구분||'').startsWith('정기')&&String(h.세척일||'').startsWith(String(Y)))
+                 .map(h=>h.세척일).sort();
+  const r={kd,lim,avg:A.v,src:A.src,ev:[],done,carry:null,nobase:!base};
+  if(!base)return r;
+  const cur=wCum(pn); let used=cur==null?0:Math.max(cur-base.v,0), bdate=base.date, t=today();
+  for(let k=0;k<40;k++){
+    const gone=Math.max(0,ypDiff(bdate,t)), leftD=WPERIOD-gone;
+    const dShot=A.v>0?Math.ceil(Math.max(lim-used,0)/A.v):Infinity;
+    const d=Math.min(dShot,leftD), by=dShot<=leftD?'타발수':'경과기간';
+    let due=d<=0?t:ymdAdd(t,d), over=d<=0, al=false;
+    if(!over&&$('#ypa')&&$('#ypa').checked){const a=ypAlign(due,t,insp); if(a&&a<due){due=a;al=true}}
+    if(due>y1)break;
+    if(due<y0)r.carry={date:due,by,over}; else r.ev.push({date:due,by,over,al});
+    bdate=due; used=0; t=due;
+  }
+  return r;
+}
+function ypYear(){return +($('#ypy').value||new Date().getFullYear()+1)}
+function ypData(Y){
+  const rows=MOLDS.map(m=>{
+    const insp=CYCLE[m.등급]>0?(PLAN[m.품번]||[]).slice().sort((a,b)=>a-b):[];
+    const w=ypWash(m,Y,insp);
+    const wm=new Set(w.ev.map(e=>+e.date.slice(5,7))), wd=new Set(w.done.map(d=>+d.slice(5,7)));
+    const cells=[];
+    for(let mo=1;mo<=12;mo++){
+      const i=insp.includes(mo), s=wm.has(mo)||wd.has(mo);
+      cells.push({mo,i,s,id:i&&doneIn(m.품번,Y,mo),sd:wd.has(mo)});
+    }
+    const chk=[];
+    if(CYCLE[m.등급]>0&&!insp.length)chk.push('정기점검 계획월 미배정');
+    if(w.nobase)chk.push('세척 기준점 미설정');
+    if(w.carry)chk.push(`${Y-1}년 정기세척 ${w.carry.over?'도래(초과)':'예정 '+w.carry.date}`);
+    return {m,insp,w,cells,chk,both:cells.filter(c=>c.i&&c.s).length,nw:cells.filter(c=>c.s).length};
+  }).sort((a,b)=>(a.m.고객사||'').localeCompare(b.m.고객사||'','ko')||a.m.품번.localeCompare(b.m.품번,'ko'));
+  const mon=Array.from({length:12},(_,k)=>{
+    const mo=k+1, inC=rows.filter(r=>r.cells[k].i);
+    const wv=rows.flatMap(r=>r.w.ev.filter(e=>+e.date.slice(5,7)===mo));
+    return {mo,insp:inC.length,inspDone:inC.filter(r=>r.cells[k].id).length,
+      wash:rows.filter(r=>r.cells[k].s).length,wShot:wv.filter(e=>e.by==='타발수').length,wPer:wv.filter(e=>e.by==='경과기간').length,
+      wDone:rows.filter(r=>r.cells[k].sd).length,wAl:wv.filter(e=>e.al).length,both:rows.filter(r=>r.cells[k].i&&r.cells[k].s).length};
+  });
+  return {Y,rows,mon,asof:today()};
+}
+function ypFilter(D){
+  const c=$('#ypc').value, k=$('#ypk').value, q=$('#ypq').value.trim().toLowerCase();
+  return D.rows.filter(r=>(!c||r.m.고객사===c)
+    &&(!k||(k==='insp'&&r.insp.length)||(k==='wash'&&r.nw)||(k==='both'&&r.both)||(k==='chk'&&r.chk.length))
+    &&(!q||r.m.품번.toLowerCase().includes(q)||(r.m.금형번호||'').toLowerCase().includes(q)));
+}
+const ypCell=c=>c.i&&c.s?['b','점+세']:c.i?['i','점']:c.s?['w','세']:['',''];
+let YPD=null;
+function renderYPlan(){
+  if(!$('#ypy'))return;
+  const Y=ypYear(), D=YPD=ypData(Y), R=ypFilter(D), sum=(a,f)=>a.reduce((s,x)=>s+f(x),0);
+  const nInsp=D.rows.filter(r=>r.insp.length).length, tInsp=sum(D.mon,x=>x.insp), tWash=sum(D.rows,r=>r.nw);
+  const nChk=D.rows.filter(r=>r.chk.length).length, nCarry=D.rows.filter(r=>r.w.carry).length;
+  $('#ypcards').innerHTML=[
+    [`${nInsp}품번`,`정기점검 대상 · 연 ${tInsp}회`],
+    [`${tWash}건`,`정기세척 예정 (${D.rows.filter(r=>r.nw).length}품번)`],
+    [`${sum(D.mon,x=>x.both)}건`,'같은 달 점검+세척 (동시 실시 권장)'],
+    [`${nCarry}품번`,`${Y-1}년 내 정기세척 도래`,nCarry],
+    [`${nChk}품번`,'확인 필요',nChk]
+  ].map(([b,s,w])=>`<div class="ms${w?' warn':''}"><b>${b}</b><span>${s}</span></div>`).join('');
+  $('#yp-mt').textContent=`${Y}년 월별 계획`;
+  const tr=(lb,f,cls)=>`<tr${cls?` class="${cls}"`:''}><td class="l">${lb}</td>${D.mon.map(x=>`<td>${f(x)||''}</td>`).join('')}<td><b>${sum(D.mon,f)}</b></td></tr>`;
+  $('#ypm').innerHTML=`<tr><th>구분</th>${D.mon.map(x=>`<th>${x.mo}월</th>`).join('')}<th>합계</th></tr>`+
+    tr('정기점검 계획',x=>x.insp)+tr('　└ 실시 완료',x=>x.inspDone)+
+    tr('정기세척 예정',x=>x.wash)+tr('　└ 타발수 기준 도래',x=>x.wShot)+tr('　└ 365일 경과 도래',x=>x.wPer)+tr('　　(점검월로 앞당김)',x=>x.wAl)+tr('　└ 실시 완료',x=>x.wDone)+
+    tr('같은 달 점검+세척',x=>x.both)+tr('월 작업량 (점검+세척)',x=>x.insp+x.wash,'tot');
+  $('#yp-note').innerHTML=`기준일 ${D.asof} · 정기점검 계획월은 「연간 계획일정」 배정값(등급별 주기)입니다. `+
+    `정기세척 예정은 마지막 정기세척 기준점에서 양산 ${WLIMIT['양산금형'].toLocaleString()}타 / A/S ${WLIMIT['A/S금형'].toLocaleString()}타 또는 ${WPERIOD}일 중 먼저 도래하는 날로 산출하며, `+
+    `일평균 타발수는 MES 최근 ${YP_AVG_DAYS}일(없으면 타발수 대장) 기준 예측값입니다. 생산 계획이 바뀌면 예정일도 바뀝니다.`+($('#ypa').checked?' <b>평준화 ON</b> : 도래일 전 180일 안에 정기점검 계획월이 있으면 그 달로 앞당겨 점검과 함께 실시합니다(기준 간격 이내라 적합).':'');
+  $('#yp-cnt').textContent=`${R.length}품번`;
+  $('#ypt').innerHTML=`<tr><th>고객사</th><th>품번</th><th>금형번호</th><th>등급</th><th>세척 기준</th><th>일평균</th>`+
+    Array.from({length:12},(_,i)=>`<th>${i+1}월</th>`).join('')+`<th>점검</th><th>세척</th><th>정기세척 예정일</th><th>비고</th></tr>`+
+    (R.length?R.map(r=>`<tr><td class="l">${ypEsc(r.m.고객사||'')}</td><td class="l"><b>${ypEsc(r.m.품번)}</b></td><td class="l">${ypEsc(r.m.금형번호||'')}</td>
+      <td>${r.m.등급}</td><td>${r.w.kd==='A/S금형'?'A/S':'양산'} ${r.w.lim/10000}만타</td>
+      <td title="${r.w.src}">${r.w.avg>0?Math.round(r.w.avg).toLocaleString():'—'}</td>`+
+      r.cells.map(c=>{const [k,t]=ypCell(c);const dn=(c.i&&c.id)||(c.s&&c.sd);return `<td class="mo ${k}${dn?' dn':''}">${t}${dn?'✓':''}</td>`}).join('')+
+      `<td>${r.insp.length||''}</td><td>${r.nw||''}</td>
+      <td class="sm">${[...r.w.done.map(d=>d+' 실시'),...r.w.ev.map(e=>e.date+(e.al?' (점검 동시)':e.by==='타발수'?' (타발수)':' (365일)'))].join('<br>')||'—'}</td>
+      <td class="sm ck">${r.chk.join('<br>')}</td></tr>`).join('')
+      :`<tr><td colspan="22" class="empty">조건에 맞는 금형이 없습니다</td></tr>`);
+}
+function ypEsc(v){return String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+
+/* ---------- Excel ---------- */
+function ypXlsx(){
+  const D=YPD||ypData(ypYear()), Y=D.Y, R=ypFilter(D);
+  const H=3,C=5,N=4,T=10,TT=1,NOTE=2, FS={i:7,w:6,b:8};
+  const s1=[[{v:`${Y}년 금형 정기점검 · 정기세척 연간 종합계획표`,s:TT}],
+    [{v:`문서번호 TJP-EU0702-01 · 점검주기 A 1회/년 · B 1회/6개월 · C 1회/3개월 · F 사용시 · 정기세척 양산 100만타 / A/S 50만타 또는 365일 · 기준일 ${D.asof}`,s:NOTE}],
+    [{v:'범례 : 점 = 정기점검 계획(노랑) · 세 = 정기세척 예정(초록) · 점+세 = 같은 달 동시 실시 권장(분홍) · ✓ 실시 완료',s:NOTE}],[]];
+  const head=['순번','고객사','품번','금형번호','등급','세척 기준','일평균(타)'];
+  for(let mo=1;mo<=12;mo++)head.push(mo+'월');
+  head.push('점검','세척','정기세척 예정일','비고');
+  s1.push(head.map(v=>({v,s:H})));
+  R.forEach((r,i)=>{
+    const row=[{v:i+1,s:C},{v:r.m.고객사||'',s:N},{v:r.m.품번,s:N},{v:r.m.금형번호||'-',s:N},{v:r.m.등급,s:C},
+      {v:(r.w.kd==='A/S금형'?'A/S ':'양산 ')+(r.w.lim/10000)+'만타',s:C},{v:r.w.avg>0?Math.round(r.w.avg):'',s:C}];
+    r.cells.forEach(c=>{const [k,t]=ypCell(c);const dn=(c.i&&c.id)||(c.s&&c.sd);row.push({v:t+(dn?'✓':''),s:k?FS[k]:C})});
+    row.push({v:r.insp.length,s:C},{v:r.nw,s:C},
+      {v:[...r.w.done.map(d=>d+' 실시'),...r.w.ev.map(e=>e.date+(e.al?'(점검 동시)':e.by==='타발수'?'(타발수)':'(365일)'))].join(', ')||'-',s:N},
+      {v:r.chk.join(' / '),s:N});
+    s1.push(row);
+  });
+  const tot=[{v:'합 계',s:T},...Array(6).fill({v:'',s:T})];
+  for(let mo=1;mo<=12;mo++)tot.push({v:R.filter(r=>r.cells[mo-1].i||r.cells[mo-1].s).length,s:T});
+  tot.push({v:R.reduce((s,r)=>s+r.insp.length,0),s:T},{v:R.reduce((s,r)=>s+r.nw,0),s:T},{v:'',s:T},{v:'',s:T});
+  s1.push(tot,[],[{v:'※ 정기세척 예정일은 MES 최근 90일(없으면 타발수 대장) 일평균 타발수로 산출한 예측값이며, 예정일에 세척을 실시한 것으로 보고 다음 주기를 계산했습니다.',s:NOTE}]);
+  const s2=[[{v:`${Y}년 월별 정기점검 · 정기세척 계획`,s:TT}],[],
+    ['월','정기점검 계획','점검 실시','정기세척 예정','타발수 기준','365일 경과','세척 실시','같은 달 점검+세척','월 작업량'].map(v=>({v,s:H}))];
+  D.mon.forEach(x=>s2.push([x.mo+'월',x.insp,x.inspDone,x.wash,x.wShot,x.wPer,x.wDone,x.both,x.insp+x.wash].map((v,i)=>({v,s:C}))));
+  const S=k=>D.mon.reduce((s,x)=>s+(typeof k==='function'?k(x):x[k]),0);
+  s2.push([{v:'합계',s:T},...['insp','inspDone','wash','wShot','wPer','wDone','both',x=>x.insp+x.wash].map(k=>({v:S(k),s:T}))]);
+  const s3=[[{v:`${Y}년 정기세척 예정일 목록`,s:TT}],[],['예정일','고객사','품번','금형번호','구분','도래 기준','일평균(타)','산출 근거'].map(v=>({v,s:H}))];
+  R.flatMap(r=>r.w.ev.map(e=>({r,e}))).sort((a,b)=>a.e.date.localeCompare(b.e.date)).forEach(({r,e})=>
+    s3.push([{v:e.date,s:C},{v:r.m.고객사||'',s:N},{v:r.m.품번,s:N},{v:r.m.금형번호||'-',s:N},{v:r.w.kd,s:C},
+      {v:(e.by==='타발수'?`${r.w.lim.toLocaleString()}타 도달`:`${WPERIOD}일 경과`)+(e.al?' 전 · 점검월 동시':''),s:C},{v:r.w.avg>0?Math.round(r.w.avg):'',s:C},{v:r.w.src,s:C}]));
+  const s4=[[{v:'확인 필요 금형',s:TT}],[],['고객사','품번','금형번호','등급','내용'].map(v=>({v,s:H}))];
+  R.filter(r=>r.chk.length).forEach(r=>s4.push([{v:r.m.고객사||'',s:N},{v:r.m.품번,s:N},{v:r.m.금형번호||'-',s:N},{v:r.m.등급,s:C},{v:r.chk.join(' / '),s:N}]));
+  buildXlsx([
+    {name:'종합계획표',rows:s1,cols:[6,12,20,14,8,11,10,...Array(12).fill(6.5),6,6,34,30],freeze:[4,5],merges:['A1:Z1','A2:Z2','A3:Z3']},
+    {name:'월별집계',rows:s2,cols:[8,13,11,13,12,12,11,17,11]},
+    {name:'세척예정일',rows:s3,cols:[12,12,20,14,11,16,11,12]},
+    {name:'확인필요',rows:s4,cols:[12,20,14,8,50]}
+  ],`금형_정기점검_세척_연간종합계획_${Y}.xlsx`);
+  toast(`${Y}년 연간 종합계획표를 내려받았습니다`);
+}
+
+/* ---------- 인쇄 ---------- */
+function ypPrint(){
+  const D=YPD||ypData(ypYear()), Y=D.Y, R=ypFilter(D);
+  const mtr=(lb,f)=>`<tr><td class="l">${lb}</td>${D.mon.map(x=>`<td>${f(x)||''}</td>`).join('')}<td><b>${D.mon.reduce((s,x)=>s+f(x),0)}</b></td></tr>`;
+  const body=R.map((r,i)=>`<tr><td>${i+1}</td><td class="l">${ypEsc(r.m.고객사||'')}</td><td class="l b">${ypEsc(r.m.품번)}</td><td class="l">${ypEsc(r.m.금형번호||'-')}</td><td>${r.m.등급}</td>
+    <td>${r.w.kd==='A/S금형'?'A/S':'양산'}</td>${r.cells.map(c=>{const [k,t]=ypCell(c);const dn=(c.i&&c.id)||(c.s&&c.sd);return `<td class="${k}">${t}${dn?'✓':''}</td>`}).join('')}
+    <td class="l s">${r.w.ev.map(e=>e.date.slice(5)).join(', ')||''}</td><td class="l s x">${r.chk.join(', ')}</td></tr>`).join('');
+  const w=window.open('','_blank');
+  if(!w){toast('팝업이 차단되었습니다 — 허용 후 다시 시도하세요');return}
+  w.document.write(`<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>${Y}년 금형 정기점검 · 정기세척 연간 종합계획표</title><style>
+@page{size:A3 landscape;margin:10mm}body{font-family:'맑은 고딕',sans-serif;color:#16191D;margin:0;padding:14px}
+h1{font-size:19px;margin:0 0 4px}.sub{font-size:11px;color:#5A6572;margin-bottom:3px}
+.appr{float:right;border-collapse:collapse;margin-left:14px}.appr td,.appr th{border:1px solid #6B7280;width:56px;height:26px;text-align:center;font-size:11px}.appr th{background:#E8EDF3;height:20px}
+table.g{border-collapse:collapse;width:100%;font-size:9.5px;margin-top:8px}table.g th,table.g td{border:1px solid #B7BEC7;padding:2px 3px;text-align:center}
+table.g th{background:#1F3A5F;color:#fff}td.l{text-align:left}td.b{font-weight:700}td.s{font-size:8.5px}td.x{color:#B4541B}
+td.i{background:#FDF3DC}td.w{background:#DCEBFA}td.b{background:#E9DDF7}td.l.b{background:none}
+h2{font-size:13px;margin:12px 0 0}.note{font-size:10px;color:#5A6572;margin-top:6px}
+table.g thead{display:table-header-group}tr{page-break-inside:avoid}
+</style></head><body>
+<table class="appr"><tr><th>작성</th><th>검토</th><th>승인</th></tr><tr><td></td><td></td><td></td></tr></table>
+<h1>${Y}년 금형 정기점검 · 정기세척 연간 종합계획표</h1>
+<div class="sub">문서번호 TJP-EU0702-01 · 점검주기 A 1회/년 · B 1회/6개월 · C 1회/3개월 · F 사용시 · 정기세척 양산 100만타 / A/S 50만타 또는 365일 · 기준일 ${D.asof}</div>
+<div class="sub">범례 점 = 정기점검 계획 · 세 = 정기세척 예정 · 점+세 = 같은 달 동시 실시 권장 · ✓ 실시 완료 · 대상 ${R.length}품번</div>
+<h2>① 월별 계획</h2>
+<table class="g"><thead><tr><th>구분</th>${D.mon.map(x=>`<th>${x.mo}월</th>`).join('')}<th>합계</th></tr></thead><tbody>
+${mtr('정기점검 계획',x=>x.insp)}${mtr('정기세척 예정',x=>x.wash)}${mtr('　└ 타발수 기준',x=>x.wShot)}${mtr('　└ 365일 경과',x=>x.wPer)}${mtr('같은 달 점검+세척',x=>x.both)}${mtr('월 작업량',x=>x.insp+x.wash)}
+</tbody></table>
+<h2>② 금형별 연간 계획</h2>
+<table class="g"><thead><tr><th>No</th><th>고객사</th><th>품번</th><th>금형번호</th><th>등급</th><th>세척</th>${Array.from({length:12},(_,i)=>`<th>${i+1}월</th>`).join('')}<th>정기세척 예정일</th><th>비고</th></tr></thead>
+<tbody>${body}</tbody></table>
+<div class="note">※ 정기세척 예정일은 MES 최근 ${YP_AVG_DAYS}일(없으면 타발수 대장) 일평균 타발수로 산출한 예측값입니다. 생산량 변동 시 세척점검 탭의 실시간 도래 현황을 우선합니다.</div>
+</body></html>`);
+  w.document.close();
+  setTimeout(()=>{try{w.focus();w.print()}catch(e){}},400);
+}
+
+/* ---------- 초기화 · 연동 ---------- */
+(function(){
+  const now=new Date(), y=now.getFullYear(), def=now.getMonth()>=10?y+1:y;
+  $('#ypy').innerHTML=[y-1,y,y+1].map(v=>`<option ${v===def?'selected':''}>${v}</option>`).join('');
+  const fillC=()=>{const v=$('#ypc').value;$('#ypc').innerHTML='<option value="">고객사 전체</option>'+[...new Set(MOLDS.map(m=>m.고객사).filter(Boolean))].map(c=>`<option ${c===v?'selected':''}>${ypEsc(c)}</option>`).join('')};
+  fillC();
+  ['#ypy','#ypc','#ypk','#ypa'].forEach(s=>$(s).onchange=renderYPlan); $('#ypq').oninput=renderYPlan;
+  $('#yp-xlsx').onclick=ypXlsx; $('#yp-print').onclick=ypPrint;
+  let t=null; const soon=()=>{clearTimeout(t);t=setTimeout(()=>{if(!$('#p-yplan').hidden){fillC();renderYPlan()}},150)};
+  const _rw=renderWash; renderWash=function(){const r=_rw.apply(this,arguments);soon();return r};
+  const _rp=renderPlan; renderPlan=function(){const r=_rp.apply(this,arguments);soon();return r};
+  $('.tab[data-t="yplan"]').addEventListener('click',()=>{fillC();renderYPlan()});
+})();
 </script>
 <!-- 화면 모드 (PC / 모바일) -->
 <script>
