@@ -26,7 +26,7 @@
   applyView(v);
 })();
 </script>
-<title>금형 정기점검 · 세척점검 관리</title>
+<title>금형 정기점검 · 세척점검 관리 v1.1.0</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 :root{
@@ -501,7 +501,7 @@ html[data-view=m] .qrfoot input{font-size:16px}
 <header>
   <div class="hd">
     <div class="hd-top">
-      <h1>금형 정기점검 · 세척점검 관리</h1>
+      <h1>금형 정기점검 · 세척점검 관리 <small style="font-size:11px;font-weight:600;opacity:.65">v1.1.0</small></h1>
       <span class="kbhint pc-only">Alt+1~7 탭 이동 · / 검색 · Esc 닫기</span>
       <button class="vbtn" id="viewBtn" type="button" title="PC 화면 / 모바일 화면 전환">📱 모바일 화면</button>
     </div>
@@ -10293,7 +10293,8 @@ html[data-view=m] .qrfoot input{font-size:16px}
       <p class="note" style="margin-top:10px">
         금형 수리관리 시스템과 같은 프로젝트(<code>omngtyewdaqpphnzeate</code>)의
         <code>kv_store</code> 테이블 <code>mold_periodic_v1</code> 키를 사용합니다.
-        페이지를 열면 자동으로 연결되어 서버 데이터를 불러오고, 입력 내용은 자동 저장됩니다.</p>
+        페이지를 열면 자동으로 연결되어 서버 데이터를 불러오고, 입력 내용은 자동 저장됩니다.
+        여러 PC·휴대폰에서 함께 입력해도 서로 넣은 기록을 합쳐서 저장합니다.</p>
     </div>
     <div class="card">
       <h3>ntfy 경고 알림</h3>
@@ -11456,7 +11457,7 @@ async function bRun(){
   t.forEach(({m,mo,d},k)=>{
     const a=shotAdj(String(y),m.품번);
     const sv=a?(a[mo-1]!=null?a[mo-1]:lastCum(a)):latestShot(m.품번);
-    HIST.push({id:Date.now()+k,품번:m.품번,고객사:m.고객사,금형번호:m.금형번호,등급:m.등급,
+    HIST.push({id:kvId(),품번:m.품번,고객사:m.고객사,금형번호:m.금형번호,등급:m.등급,
       점검일:d,점검자:INSP[m.고객사]||'',타발수:sv==null?'':sv,연마:'',판정:'합격',불량:'',
       항목:ITEMS.map(it=>({부위:it.구분+' '+it.부위,결과:'양호'})),특이:'',조치:''});
   });
@@ -11672,10 +11673,10 @@ async function ntCheck(manual){
   if(!manual){
     if(k.hour<(NTFY.hour??8)||NTFY.day===k.day)return;          // 발송 시각 전 · 오늘 이미 발송
     if(sb&&MES.on&&!MES.loaded)return;                          // MES 타발수 반영 전에는 보내지 않음 (10분 뒤 다시 확인)
-    if(sb){                                                     // 다른 기기가 오늘 이미 보냈는지 서버 확인
-      try{const {data}=await sb.from('kv_store').select('n:value->ntfy').eq('key','mold_periodic_v1').single();
-        const sv=data&&data.n;
-        if(sv&&sv.day===k.day){NTFY.day=sv.day;NTFY.prev=sv.prev||[];
+    if(sb){                                                     // 다른 기기가 넣은 점검·세척을 먼저 받고, 오늘 이미 보냈는지 확인
+      try{
+        for(const d of [DOC,WDOC]){if(d.dirty()&&!await d.save())return; await d.load(true)}
+        if(NTFY.day===k.day){
           $('#nt-st').textContent=`오늘(${k.md}) 알림은 이미 발송됨 · 다음 발송 내일 ${String(NTFY.hour).padStart(2,'0')}시`;return}
       }catch(e){return}                                          // 확인 실패 시 중복 방지 위해 보류
     }
@@ -11766,7 +11767,7 @@ async function autoGradeRun(silent){
       평가일:same&&prev.평가일?prev.평가일:d, 평가자:same&&prev.평가자?prev.평가자:by, 반영:true};
     if(m.등급!==r.등급){m.등급=r.등급; assignPlan(m)}
   });
-  render();
+  if(silent)kvDraw(); else render();                                          // 자동 산정은 타발수를 입력하는 중이면 칸을 벗어난 뒤 다시 그린다
   if(silent){ if(chg.length)toast(`타발수 반영 · 등급 변경 ${chg.length}품번`) }
   else toast(`${res.length}품번 산정 완료${chg.length?` · 등급 변경 ${chg.length}품번`:' · 등급 변동 없음'}`);
   if(sb) await push();
@@ -11844,7 +11845,7 @@ async function mmSave(){
     const gChanged=m.등급!==rec.등급;
     Object.assign(m,rec);
     SMETA[pn]=Object.assign(SMETA[pn]||{},meta);
-    if(gChanged)assignPlan(m);
+    if(gChanged){assignPlan(m); if(GRD[pn])GRD[pn].반영=false}                 // 직접 바꾼 등급이 다음에 열 때 평가 등급으로 되돌아가지 않게
     $('#mm-msg').textContent='수정했습니다.';
   }else{
     if(MOLDS.some(x=>x.품번===pn)){toast('이미 등록된 품번입니다');return}
@@ -11910,7 +11911,7 @@ async function save(){
   if(n<ITEMS.length){toast(`점검 항목 ${ITEMS.length-n}건이 남았습니다`);return}
   if(!$('#f-by').value.trim()){toast('점검자를 입력하세요');$('#f-by').focus();return}
   const bad=ITEMS.map((it,i)=>judge[i]==='불량'?`${it.구분} ${it.부위}`:null).filter(Boolean);
-  HIST.push({id:Date.now(),품번:cur.품번,고객사:cur.고객사,금형번호:cur.금형번호,등급:cur.등급,
+  HIST.push({id:kvId(),품번:cur.품번,고객사:cur.고객사,금형번호:cur.금형번호,등급:cur.등급,
     점검일:$('#f-date').value||today(),점검자:$('#f-by').value.trim(),
     타발수:$('#f-shot').value||'',연마:$('#f-grind').value,
     판정:bad.length?'불합격':'합격',불량:bad.join(', '),
@@ -11919,20 +11920,144 @@ async function save(){
   closeM(); render(); toast('점검 결과를 저장했습니다');
   if(sb) await push();
 }
-async function push(){
-  if(!sb)return;
-  try{
-    const {error}=await sb.from('kv_store').upsert({key:'mold_periodic_v1',
-      value:{hist:HIST,plan:PLAN,shot:SHOT,meta:SMETA,molds:MOLDS,grd:GRD,insp:INSP,user:me,ntfy:NTFY},updated_at:new Date().toISOString()});
-    if(error)throw error;
-    lastSync=Date.now(); dataSrc='Supabase 서버';
-    setConn(true,`서버 저장 완료 · ${new Date().toLocaleTimeString('ko-KR')}`);
-  }catch(e){toast('서버 저장 실패: '+e.message)}
+/* ===================== 함께 쓰는 문서 합쳐 저장 =====================
+   kv_store 문서 한 장을 여러 PC·휴대폰이 통째로 저장한다. 그래서 켜 둔 화면이 저장하면 그 사이 다른 기기가 넣은 기록이 지워졌다.
+   ① 마지막으로 받은 서버 내용에 이 화면에서 바꾼 것만 얹어, 서버의 저장 시각이 그대로일 때만 저장한다.
+   ② 그 사이 다른 기기가 저장했으면 서버가 받지 않으므로 최신본을 다시 읽어 합친 뒤 저장한다.
+   ※ 같은 코드를 쓰는 곳 : 금형 정기점검 · 검교정 관리대장 · 4M 변경 — 고치면 함께 고칠 것 */
+const kvCopy=v=>v===undefined?undefined:JSON.parse(JSON.stringify(v));
+let kvN=Math.floor(Math.random()*1000);
+const kvId=()=>Date.now()*1000+(kvN=(kvN+1)%1000);                            // 여러 기기가 같은 순간에 넣어도 겹치지 않는 기록 번호
+function kvSame(a,b){
+  if(a===b||(a==null&&b==null))return true;
+  if(a==null||b==null||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;
+  const x=Object.keys(a);
+  return x.length===Object.keys(b).length&&x.every(k=>k in b&&kvSame(a[k],b[k]));
 }
+/* b=마지막으로 맞춘 내용 · m=이 화면 · s=서버 최신본 → 서버 최신본에 이 화면에서 바꾼 것만 얹는다.
+   how : {list:'id'} 이름표로 짝을 맞추는 목록 (gone:다른 기기가 지운 것은 되살리지 않음, group:묶음을 옮기면 맨 뒤로)
+         {cells:1} 1~12월처럼 자리가 정해진 목록 · {keys:{칸:how}} 정해진 칸 · {each:how} 이름이 자유로운 칸 · 없으면 통째로 한 값 */
+function kvMerge(b,m,s,how){
+  if(kvSame(m,b))return s;
+  if(s==null||!how||kvSame(s,b)||m==null||typeof m!=='object'||typeof s!=='object'||Array.isArray(m)!==Array.isArray(s))return m;
+  if(how.cells)return m.map((v,i)=>i<s.length&&kvSame(v,(b||[])[i])?s[i]:v);
+  if(how.list){
+    const id=x=>String(x[how.list]), map=a=>new Map((a||[]).map(x=>[id(x),x])), B=map(b), M=map(m), S=map(s), out=[], tail=[];
+    s.forEach(x=>{const k=id(x);
+      if(!M.has(k)){if(!B.has(k))out.push(x);return}                       // 다른 기기가 넣은 것은 남기고, 이 화면에서 지운 것은 뺀다
+      const y=kvMerge(B.get(k),M.get(k),x,how.each);
+      (how.group&&y[how.group]!==x[how.group]?tail:out).push(y)});
+    m.forEach(x=>{const k=id(x); if(!S.has(k)&&(!B.has(k)||(!how.gone&&!kvSame(x,B.get(k)))))tail.push(x)});   // 이 화면에서 넣은 것
+    return out.concat(tail);
+  }
+  const B=b||{}, out=Object.assign({},s);
+  new Set([...Object.keys(B),...Object.keys(m)]).forEach(k=>{
+    const v=k in m?kvMerge(B[k],m[k],s[k],how.keys?how.keys[k]:how.each):undefined;
+    if(v===undefined)delete out[k]; else out[k]=v;
+  });
+  return out;
+}
+/* o : key 문서 이름 · conn() 주소와 키 · get() 화면 자료 · put(v) 화면 자료 바꾸기 · how 합치는 방법 · busy() 입력 중인가 · draw() 다시 그리기
+       state('saving'|'ok'|'err',오류) 표시 · ver 저장 시각 칸 · from(v)/to(v) 서버 모양 ↔ 합치기용 모양 */
+function kvShare(o){
+  let base,at=null,srv=null,stale=false,run=null,again=false,later=null,retry=null,wait=0;
+  const row1='key=eq.'+encodeURIComponent(o.key), ver=encodeURIComponent(o.ver||'updated_at');
+  async function api(q,init){
+    const c=o.conn(), r=await fetch(c.url+'/rest/v1/kv_store?'+q,Object.assign({cache:'no-store',signal:AbortSignal.timeout?AbortSignal.timeout(30000):undefined},init,
+      {headers:Object.assign({apikey:c.key,Authorization:'Bearer '+c.key,'Content-Type':'application/json'},init&&init.headers)}));
+    if(r.ok)return r.json();
+    const t=await r.text(); let msg=t; try{msg=JSON.parse(t).message||t}catch(_){}
+    throw Object.assign(new Error(String(msg).slice(0,120)||'HTTP '+r.status),{status:r.status});
+  }
+  const mineNow=()=>kvCopy(o.get()), dirty=()=>!kvSame(base,mineNow());
+  async function sync(write){
+    let quick=write&&at!=null&&srv&&dirty();                                   // 마지막으로 받은 서버 내용 위에 바로 얹어 보고, 그 사이 바뀌었으면 다시 읽는다
+    if(!quick&&at!=null){const h=(await api(row1+'&select=v:'+ver))[0]; if(h&&String(h.v)===String(at))return}      // 바뀐 게 없으면 문서를 다시 받지 않음
+    for(let n=0;n<10;n++){
+      let row=true, cur=srv, v=at;
+      if(quick)quick=false;
+      else{
+        row=(await api(row1+'&select=value,v:'+ver))[0]; v=row?row.v:null;
+        cur=row?(typeof row.value==='string'?JSON.parse(row.value):row.value):null;
+        if(cur&&o.from)cur=o.from(cur);
+      }
+      const mine=mineNow(), out=cur?kvMerge(base,mine,cur,o.how):mine, other=!!cur&&String(v)!==String(at);
+      if(write&&!kvSame(out,cur)){
+        const body=JSON.stringify(Object.assign(row?{}:{key:o.key},{value:o.to?o.to(out):out,updated_at:new Date().toISOString()}));
+        let r=null;
+        try{r=await api((row?row1+'&'+ver+(v==null?'=is.null':'=eq.'+encodeURIComponent(v))+'&':'')+'select=v:'+ver,
+          {method:row?'PATCH':'POST',headers:{Prefer:'return=representation'},body})}
+        catch(e){if(row||e.status!==409)throw e}                              // 409 = 그 사이 다른 기기가 처음 만들었음
+        if(!r||!r.length){await new Promise(f=>setTimeout(f,100+Math.random()*400));continue}      // 그 사이 다른 기기가 저장함 → 다시 합침
+        v=r[0].v;
+      }
+      if(write)base=mine;
+      if(other)stale=true;
+      at=v; srv=write?out:cur;
+      return;
+    }
+    throw new Error('다른 기기와 저장이 계속 겹칩니다');
+  }
+  /* 다른 기기가 바꾼 것을 화면에 반영 — 아직 저장하지 않은 입력이 있거나 창을 열어 둔 동안은 미룬다 */
+  function adopt(force){
+    clearTimeout(later);
+    if(!stale||!srv||dirty())return;
+    if(!force&&o.busy()){later=setTimeout(adopt,3000);return}
+    stale=false; o.put(kvCopy(srv)); base=mineNow(); o.draw();
+  }
+  function go(write){                                                          // 한 번에 하나씩 — 저장 중에 또 부르면 이어서 한 번 더
+    if(run){if(write)again=true;return run}
+    return run=(async()=>{
+      try{do{const w=write||again;again=false;await sync(w)}while(again)}finally{run=null}
+      try{adopt()}catch(e){console.error('화면 반영',e)}
+    })();
+  }
+  async function save(){                                                       // 실패하면 간격을 늘려 가며 다시 저장
+    clearTimeout(retry); o.state('saving');
+    try{await go(true);wait=0;o.state('ok');return true}
+    catch(e){clearTimeout(retry);wait=Math.min(wait?wait*2:20,600);retry=setTimeout(save,wait*1000);o.state('err',e);return false}
+  }
+  async function load(force){await go(false);adopt(force);return at!=null}
+  return{start:b=>{base=b===undefined?mineNow():b},base:()=>base,at:()=>at,dirty,save,load,
+    refresh:()=>wait?save():load(), drop:()=>{base=mineNow();at=null}};         // drop : 저장하지 않은 입력을 버리고 다음 불러오기 때 서버 내용으로
+}
+/* 다른 기기가 바꾼 것 받기 — 10분마다, 그리고 이 화면으로 돌아왔을 때 */
+function kvWatch(fn){
+  let t=Date.now(); const go=()=>{if(document.hidden||Date.now()-t<30000)return;t=Date.now();fn()};
+  setInterval(go,600000); document.addEventListener('visibilitychange',go); window.addEventListener('focus',go);
+}
+const kvConn=()=>({url:($('#sb-url').value||'').trim()||SB_URL,key:($('#sb-key').value||'').trim()||SB_KEY});
+/* 창을 열었거나, 표에 입력 중이거나, 세척 실시를 적는 동안은 화면을 다시 그리지 않는다 */
+const kvBusy=()=>!!document.querySelector('.mask.on,#qrMask.on')||!!(document.activeElement&&document.activeElement.closest('table input,table select'))
+  ||(!$('#p-wash').hidden&&!$('#w-do').hidden);
+let kvDrawT=null;
+function kvDraw(){
+  clearTimeout(kvDrawT);
+  if(kvBusy()){kvDrawT=setTimeout(kvDraw,3000);return}
+  render(); renderSys();
+}
+const kvTime=()=>new Date().toLocaleTimeString('ko-KR');
+let kvSeed=null;                                                             // 페이지를 막 열었을 때의 내용 (파일에 든 초기 자료)
+const DOC=kvShare({key:'mold_periodic_v1',conn:kvConn,busy:kvBusy,draw:kvDraw,
+  get:()=>({hist:HIST,plan:PLAN,shot:SHOT,meta:SMETA,molds:MOLDS,grd:GRD,insp:INSP,user:me,ntfy:NTFY}),
+  put:v=>{                                                                    // 보고 있던 연도·고객사와 적고 있던 타발수는 그대로 둔다
+    const keep=['#sy','#sc','#fc','#hc','#pc','#gc','#w-fc','#w-hc','#pm-y','#pm-mo'].map(id=>[$(id),$(id).value]), shot=$('#w-shot').value;
+    const z=kvCopy(kvSeed); SHOT=z.shot; SMETA=z.meta; GRD=z.grd; INSP=z.insp;          // 새로 연 것과 같게 — 다른 기기가 지운 것도 반영
+    loadPayload(v);
+    keep.forEach(([e,x])=>{if([...e.options].some(o=>o.value===x))e.value=x}); $('#w-shot').value=shot;
+  },
+  how:{keys:{hist:{list:'id'},plan:{each:null},shot:{each:{each:{cells:1}}},meta:{each:{each:null}},
+    molds:{list:'품번',gone:1,each:{each:null}},grd:{each:null},insp:{each:null},ntfy:{keys:{items:{each:null}}}}},
+  state:(s,e)=>{
+    if(s==='ok'){lastSync=Date.now(); dataSrc='Supabase 서버'; setConn(true,`서버 저장 완료 · ${kvTime()}`); if(!sb)reconnect()}
+    if(s==='err')toast('서버 저장 실패 — 잠시 뒤 다시 저장합니다 ('+e.message+')');
+  }});
+const push=()=>sb?DOC.save():Promise.resolve();
 function loadPayload(v){
   if(Array.isArray(v)){HIST=v; return}
   if(Array.isArray(v.molds)&&v.molds.length){
-    MOLDS.length=0; v.molds.forEach(m=>MOLDS.push(m));
+    const old=new Map(MOLDS.map(m=>[m.품번,m]));                              // 같은 품번은 같은 객체를 고쳐 쓴다 (열어 둔 점검·평가 창이 가리킴)
+    MOLDS.length=0; v.molds.forEach(m=>MOLDS.push(old.has(m.품번)?Object.assign(old.get(m.품번),m):m));
     refreshCusts(); fillCustSelects(); fillGradeSelect();
   }
   HIST=v.hist||[];
@@ -11942,8 +12067,10 @@ function loadPayload(v){
   if(v.meta){SMETA=Object.assign(SMETA,v.meta);fillShotSelects()}
   if(v.shot||v.meta)shotCarry();
   if(v.insp)INSP=Object.assign(INSP,v.insp);
-  if(v.user)me=v.user;
-  if(v.ntfy){NTFY=Object.assign(NTFY,v.ntfy);NTFY.items=Object.assign({over:true,soon:true,wover:true,wsoon:true,nobase:false,miss:false},v.ntfy.items||{});delete NTFY.sent;delete NTFY.period;if(NTFY.hour==null)NTFY.hour=8;ntUI();ntStart()}
+  if(v.user&&!lastSync)me=v.user;                                             // 담당자는 처음 열 때만
+  if(v.ntfy){const set=()=>JSON.stringify([NTFY.on,NTFY.topic,NTFY.hour,NTFY.url,NTFY.open,NTFY.items]), was=set();
+    NTFY=Object.assign(NTFY,v.ntfy);NTFY.items=Object.assign({over:true,soon:true,wover:true,wsoon:true,nobase:false,miss:false},v.ntfy.items||{});delete NTFY.sent;delete NTFY.period;if(NTFY.hour==null)NTFY.hour=8;
+    if(set()!==was){ntUI();ntStart()}}                                        // 알림 설정이 바뀐 때만 다시 시작
 }
 let lastSync=null, dataSrc='로컬 초기 데이터', me='';
 function relTime(t){
@@ -11978,13 +12105,10 @@ async function connect(silent){
   const u=($('#sb-url').value||'').trim()||SB_URL, k=($('#sb-key').value||'').trim()||SB_KEY;
   try{
     sb=supabase.createClient(u,k);
-    const {data,error}=await sb.from('kv_store').select('value,updated_at').eq('key','mold_periodic_v1').maybeSingle();
-    if(error)throw error;
-    if(data&&data.value){
-      loadPayload(typeof data.value==='string'?JSON.parse(data.value):data.value);
-      lastSync = data.updated_at ? new Date(data.updated_at).getTime() : Date.now();
+    if(DOC.dirty()&&!await DOC.save())throw new Error('저장하지 못한 입력이 있습니다');       // 연결 전에 넣은 것 먼저 합쳐 저장
+    if(await DOC.load(true)){
+      lastSync=new Date(DOC.at()).getTime()||Date.now();
       dataSrc='Supabase 서버';
-      render();
       setConn(true,`이력 ${HIST.length}건을 불러왔습니다 · ${new Date().toLocaleTimeString('ko-KR')}`);
       if(!silent)toast('서버에서 불러왔습니다');
     }else{
@@ -12199,7 +12323,10 @@ $('#nt-test').onclick=async()=>{
 };
 $('#nt-now').onclick=()=>{ntRead();ntCheck(true)};
 $('#nt-on').onchange=()=>{ntRead();ntUI()};
-$('#btn-conn').onclick=async()=>{await connect(false);await wPull(true)};
+const KV_ASK='아직 서버에 저장하지 않은 입력이 있습니다.\n\n[확인] 그 입력도 합쳐서 저장\n[취소] 버리고 서버 내용으로 되돌리기';
+$('#btn-conn').onclick=async()=>{
+  if((DOC.dirty()||WDOC.dirty())&&!confirm(KV_ASK)){DOC.drop();WDOC.drop()}
+  await connect(false);await wPull(true)};
 $('#btn-save').onclick=async()=>{await push();await wPush(true)};
 $('#btn-csv').onclick=()=>{
   const rows=[['고객사','품번','금형번호','등급','점검주기','최근 점검일','다음 점검 예정','상태','잔여일']];
@@ -12549,7 +12676,7 @@ async function wSave(){
   const date=$('#w-date').value||today();
   const curAt=wCumAt(m.품번,date);
   const shot=$('#w-shot').value!==''?Number($('#w-shot').value):(curAt!=null?curAt:'');
-  WASH.push({id:Date.now(),품번:m.품번,고객사:m.고객사,금형번호:m.금형번호,등급:m.등급,유형:wkind(m.등급),
+  WASH.push({id:kvId(),품번:m.품번,고객사:m.고객사,금형번호:m.금형번호,등급:m.등급,유형:wkind(m.등급),
     생산완료일:$('#w-pdate').value||today(),세척일:date,
     구분:kd,타발수:shot===''?'':shot,사용타발수:st.used,기준타발수:st.base?st.base.v:null,
     방청유:$('#w-oil').value,단계:6,판정:$('#w-judge').value,
@@ -12568,28 +12695,25 @@ function wClear(){
 }
 async function wPush(silent){
   if(!sb){if(!silent)toast('서버에 연결되어 있지 않습니다');return}
-  try{
-    const {error}=await sb.from('kv_store').upsert({key:'mold_wash_v1',
-      value:{hist:WASH,base:WBASE},updated_at:new Date().toISOString()});
-    if(error)throw error;
-    $('#w-st').textContent=`서버 저장 완료 · ${new Date().toLocaleTimeString('ko-KR')} · 이력 ${WASH.length}건 / 기준점 ${Object.keys(WBASE).length}품번`;
-    if(!silent)toast('세척 이력을 서버에 저장했습니다');
-  }catch(e){$('#w-st').textContent='세척 이력 저장 실패: '+e.message; toast('세척 이력 저장 실패');}
+  if(await WDOC.save()&&!silent)toast('세척 이력을 서버에 저장했습니다');
 }
+const WDOC=kvShare({key:'mold_wash_v1',conn:kvConn,busy:kvBusy,draw:kvDraw,
+  get:()=>({hist:WASH,base:WBASE}), put:v=>{WASH=v.hist||[]; WBASE=v.base||{}},
+  how:{keys:{hist:{list:'id'},base:{each:null}}},
+  state:(s,e)=>{
+    if(s==='ok')$('#w-st').textContent=`서버 저장 완료 · ${kvTime()} · 이력 ${WASH.length}건 / 기준점 ${Object.keys(WBASE).length}품번`;
+    if(s==='err'){$('#w-st').textContent='세척 이력 저장 실패: '+e.message; toast('세척 이력 저장 실패 — 잠시 뒤 다시 저장합니다')}
+  }});
 let wPushT=null;
 const wPushSoon=()=>{if(!sb)return;clearTimeout(wPushT);wPushT=setTimeout(()=>wPush(true),1200)};
 async function wPull(silent){
   if(!sb){$('#w-st').textContent='서버 연결 안 됨 — 세척 이력이 저장되지 않습니다';renderWash();return}
   try{
-    const {data,error}=await sb.from('kv_store').select('value').eq('key','mold_wash_v1').maybeSingle();
-    if(error)throw error;
-    if(data&&data.value){
-      const v=typeof data.value==='string'?JSON.parse(data.value):data.value;
-      if(Array.isArray(v)){WASH=v}
-      else{WASH=v.hist||[]; WBASE=v.base||{}}
+    if(WDOC.dirty()&&!await WDOC.save())return;                               // 저장하지 못한 입력 먼저
+    if(await WDOC.load(true)){
       $('#w-st').textContent=`서버 동기화 완료 · 이력 ${WASH.length}건 / 기준점 ${Object.keys(WBASE).length}품번`;
     }else{
-      wBootstrap(false);
+      wBootstrap(false); WDOC.start();
       $('#w-st').textContent=`서버에 세척 이력이 없어 타발수 기준 초기 세팅을 적용했습니다 (세척완료 ${WASH.length}품번) — [서버에 저장]을 눌러 반영하세요.`;
     }
     renderWash();
@@ -12613,7 +12737,7 @@ $('#w-q').oninput=renderWash; $('#w-fc').onchange=renderWash;
 $('#w-hq').oninput=renderWHist; $('#w-hc').onchange=renderWHist;
 $('#w-save').onclick=wSave; $('#w-clear').onclick=wClear;
 $('#w-allstep').onclick=()=>{WSTEPS.forEach((_,i)=>wdone[i]=true);wDrawSteps()};
-$('#w-push').onclick=()=>wPush(false); $('#w-pull').onclick=()=>wPull(false);
+$('#w-push').onclick=()=>wPush(false); $('#w-pull').onclick=()=>{if(WDOC.dirty()&&!confirm(KV_ASK))WDOC.drop();wPull(false)};
 ['#wb-c','#wb-f'].forEach(id=>$(id).onchange=renderWB); $('#wb-q').oninput=renderWB;
 $('#wb-set').onclick=async()=>{
   const list=wbList(), f=$('#wb-f').value;
@@ -12743,7 +12867,7 @@ async function wpApply(){
   out.sort((a,b)=>a.date.localeCompare(b.date)).forEach((r,i)=>{
     const m=MOLDS.find(x=>x.품번===r.pn)||{};
     const st=m.품번?wState(m):null;
-    WASH.push({id:Date.now()+i,품번:r.pn,고객사:m.고객사||custOf(r.pn),금형번호:m.금형번호||'',
+    WASH.push({id:kvId(),품번:r.pn,고객사:m.고객사||custOf(r.pn),금형번호:m.금형번호||'',
       등급:m.등급||'',유형:m.등급?wkind(m.등급):'양산금형',
       생산완료일:r.date,세척일:r.date,구분:r.kind,타발수:r.shot,
       사용타발수:st?st.used:null,기준타발수:st&&st.base?st.base.v:null,
@@ -12804,7 +12928,7 @@ $('#wbk-run').onclick=async()=>{
   if(!confirm(`${list.length}품번에 ${d} 자 정기세척 이력을 등록합니다.\n각 금형의 기준점이 현재 누적 타발수로 갱신되어 사용 타발수가 0으로 리셋됩니다. 계속할까요?`))return;
   list.forEach((m,i)=>{
     const st=wState(m), cum=wCumAt(m.품번,d);
-    WASH.push({id:Date.now()+i,품번:m.품번,고객사:m.고객사,금형번호:m.금형번호,등급:m.등급,유형:wkind(m.등급),
+    WASH.push({id:kvId(),품번:m.품번,고객사:m.고객사,금형번호:m.금형번호,등급:m.등급,유형:wkind(m.등급),
       생산완료일:d,세척일:d,구분:'정기세척 (타발수·기간 기준)',타발수:cum==null?'':cum,
       사용타발수:st.used,기준타발수:st.base?st.base.v:null,
       방청유:'방청유 (일반)',단계:6,판정:'양호',실시자:by,특이:'정기세척 일괄 등록'});
@@ -12825,7 +12949,7 @@ function wBootstrap(force){
   MOLDS.forEach((m,i)=>{
     const cum=wCum(m.품번), lim=WLIMIT[wkind(m.등급)];
     if(cum!=null&&cum>=lim){
-      WASH.push({id:Date.now()+i,품번:m.품번,고객사:m.고객사,금형번호:m.금형번호,등급:m.등급,유형:wkind(m.등급),
+      WASH.push({id:kvId(),품번:m.품번,고객사:m.고객사,금형번호:m.금형번호,등급:m.등급,유형:wkind(m.등급),
         생산완료일:d,세척일:d,구분:'정기세척 (타발수·기간 기준)',타발수:cum,
         사용타발수:cum,기준타발수:0,방청유:'방청유 (일반)',단계:6,판정:'양호',
         실시자:by,특이:'타발수 한도 초과 · 초기 세팅 시 세척완료 처리'});
@@ -12878,8 +13002,14 @@ renderSys(); setInterval(renderSys,1000);
 if(!Object.keys(PLAN).length) PLAN=defaultPlan();
 render();
 wInit();
+DOC.start(); WDOC.start(); kvSeed=kvCopy(DOC.base());
 connect(true).then(()=>wPull(true)).then(()=>mesLoad());
 setInterval(()=>{ if(sb) mesLoad(); },10*60000);   // MES 타발수 10분마다 갱신 (실패 시 재시도 포함)
+async function reconnect(){await connect(true);await wPull(true);if(sb)mesLoad()}
+kvWatch(async()=>{                                  // 다른 기기가 넣은 점검·세척 받기 (연결이 끊겼으면 다시 연결)
+  if(!sb)return reconnect();
+  try{await DOC.refresh();await WDOC.refresh();if(DOC.at())lastSync=new Date(DOC.at()).getTime()}catch(e){console.warn('다시 확인',e)}
+});
 </script>
 
 
