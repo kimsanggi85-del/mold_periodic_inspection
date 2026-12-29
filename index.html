@@ -26,7 +26,7 @@
   applyView(v);
 })();
 </script>
-<title>금형 정기점검 · 세척점검 관리 v1.1.0</title>
+<title>금형 정기점검 · 세척점검 관리 v1.1.1</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 :root{
@@ -501,7 +501,7 @@ html[data-view=m] .qrfoot input{font-size:16px}
 <header>
   <div class="hd">
     <div class="hd-top">
-      <h1>금형 정기점검 · 세척점검 관리 <small style="font-size:11px;font-weight:600;opacity:.65">v1.1.0</small></h1>
+      <h1>금형 정기점검 · 세척점검 관리 <small style="font-size:11px;font-weight:600;opacity:.65">v1.1.1</small></h1>
       <span class="kbhint pc-only">Alt+1~7 탭 이동 · / 검색 · Esc 닫기</span>
       <button class="vbtn" id="viewBtn" type="button" title="PC 화면 / 모바일 화면 전환">📱 모바일 화면</button>
     </div>
@@ -10791,7 +10791,7 @@ const SB_KEY='sb_publishable_9j2YkkL-7ul1TrhH-NjVdQ_vWDG2-1D';
 let sb=null, filter='all', cur=null, judge={};
 
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
-const today=()=>new Date().toISOString().slice(0,10);
+const today=()=>new Date(Date.now()+324e5).toISOString().slice(0,10);   // 한국 날짜 (예전에는 9시 전에 전날로 잡힘)
 const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');setTimeout(()=>t.classList.remove('on'),2200)};
 const addM=(d,m)=>{const x=new Date(d);x.setMonth(x.getMonth()+m);return x};
 const days=(a,b)=>Math.round((a-b)/864e5);
@@ -13445,7 +13445,7 @@ function planData(y){
 function exportPlanXlsx(){
   const y=planYear();
   const D=planData(y);
-  const asof=new Date().toISOString().slice(0,10);
+  const asof=today();
   const H=3, C=5, N=4, PC=9, T=10, TT=1, NOTE=2;
   const FILL={'●':6,'○':7,'▲':8};
 
@@ -13530,7 +13530,7 @@ function exportPlanXlsx(){
 
 /* ---------- 인쇄용 보기 ---------- */
 function printPlan(){
-  const y=planYear(), D=planData(y), asof=new Date().toISOString().slice(0,10);
+  const y=planYear(), D=planData(y), asof=today();
   const mk=v=>v==='●'?'<td class="d">●</td>':v==='○'?'<td class="p">○</td>':v==='▲'?'<td class="x">▲</td>':'<td></td>';
   const body=D.rows.map((r,i)=>`<tr><td>${i+1}</td><td class="l">${r.m.고객사||''}</td>
     <td class="l b">${r.m.품번}</td><td class="l">${r.m.금형번호||'-'}</td>
